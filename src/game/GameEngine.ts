@@ -302,10 +302,11 @@ export class GameEngine {
   private syncTickerFps(): void {
     if (!this.app) return;
     if (this.mode === 'playing') {
-      this.app.ticker.maxFPS = this.isMobile ? 45 : 60;
+      // 0 = native display VSync (locked smooth 60 FPS on 60Hz phones, zero half-rate 30fps drops!)
+      this.app.ticker.maxFPS = 0;
     } else {
-      // Save up to 70% GPU/battery while on Title, Pause, or End screens!
-      this.app.ticker.maxFPS = 18;
+      // Gentle 24 FPS on Title / Pause / End screens to keep phone cool
+      this.app.ticker.maxFPS = 24;
     }
   }
 
@@ -315,11 +316,10 @@ export class GameEngine {
       width: WORLD_W,
       height: WORLD_H,
       preference: 'webgl',
-      powerPreference: this.isMobile ? 'low-power' : undefined,
       antialias: !this.isMobile,
       backgroundColor: 0x3b5832,
       resolution: this.isMobile
-        ? Math.min(window.devicePixelRatio || 1, 1.25)
+        ? Math.min(window.devicePixelRatio || 1, 1.35)
         : Math.min(window.devicePixelRatio || 1, 1.5),
       autoDensity: true,
     });
