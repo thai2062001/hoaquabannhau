@@ -55,6 +55,8 @@ interface PlantEntity {
   maxHp: number;
   lastDrawnHp: number;
   timer: number;
+  skillTimer: number;
+  skillMax: number;
   burstRemaining: number;
   burstTimer: number;
   shotCount: number;
@@ -73,7 +75,68 @@ interface PlantEntity {
   shadow: Sprite;
   hpBg: Sprite;
   hpFill: Sprite;
+  skillBg: Sprite;
+  skillFill: Sprite;
   starText: Text;
+}
+
+interface LaneWaveEntity {
+  kind: 'ezreal' | 'yasuo' | 'braum';
+  row: number;
+  colF: number;
+  maxColF: number;
+  speed: number;
+  damage: number;
+  knockback: number;
+  stunDuration: number;
+  element: ElementKind;
+  hitEnemyIds: number[];
+  trailTimer: number;
+  sprite: Sprite;
+}
+
+interface WarpPortalEntity {
+  row: number;
+  colF: number;
+  destRow: number;
+  destColF: number;
+  radius: number;
+  damage: number;
+  timer: number;
+  maxTimer: number;
+  warped: boolean;
+  exitTimer: number;
+  srcSprite: Sprite;
+  dstSprite: Sprite;
+}
+
+interface GravityVortexEntity {
+  row: number;
+  colF: number;
+  damage: number;
+  timer: number;
+  maxTimer: number;
+  sprite: Sprite;
+}
+
+interface LaserBeamEntity {
+  row: number;
+  startColF: number;
+  damage: number;
+  timer: number;
+  chargeTime: number;
+  fired: boolean;
+  sprite: Sprite;
+}
+
+interface LavaZoneEntity {
+  row: number;
+  colF: number;
+  life: number;
+  maxLife: number;
+  tickTimer: number;
+  dps: number;
+  sprite: Sprite;
 }
 
 interface EnemyEntity {
@@ -329,6 +392,11 @@ export class GameEngine {
   private ricochetBolts: RicochetBolt[] = [];
   private sakuraMeteors: SakuraMeteor[] = [];
   private spiritOrbs: SpiritOrb[] = [];
+  private laneWaves: LaneWaveEntity[] = [];
+  private warpPortals: WarpPortalEntity[] = [];
+  private gravityVortices: GravityVortexEntity[] = [];
+  private laserBeams: LaserBeamEntity[] = [];
+  private lavaZones: LavaZoneEntity[] = [];
   private sunOrbs: SunOrbEntity[] = [];
   private lanterns: LanternEntity[] = [];
   private particles: ParticleEntity[] = [];
@@ -677,6 +745,92 @@ export class GameEngine {
         g.moveTo(Math.cos(a) * 14, Math.sin(a) * 14).lineTo(Math.cos(a) * 34, Math.sin(a) * 34);
         g.stroke({ color: 0xfff5b8, width: 2.2, alpha: 0.9 });
       }
+    });
+
+    // MOBA Skill #1 — Ezreal Trueshot Barrage: giant blazing crescent energy wave!
+    bake('ezreal_wave', (g) => {
+      g.moveTo(-26, -54)
+        .quadraticCurveTo(46, 0, -26, 54)
+        .quadraticCurveTo(10, 0, -26, -54)
+        .closePath();
+      g.fill({ color: 0x56ffa8, alpha: 0.55 });
+      g.moveTo(-16, -46)
+        .quadraticCurveTo(40, 0, -16, 46)
+        .quadraticCurveTo(14, 0, -16, -46)
+        .closePath();
+      g.fill({ color: 0xffe875, alpha: 0.88 });
+      g.moveTo(-6, -34)
+        .quadraticCurveTo(32, 0, -6, 34)
+        .quadraticCurveTo(14, 0, -6, -34)
+        .closePath();
+      g.fill({ color: 0xffffff, alpha: 0.98 });
+    });
+
+    // MOBA Skill #2 — Ryze Realm Warp: swirling arcane blue-violet teleport portal!
+    bake('ryze_portal', (g) => {
+      g.circle(0, 0, 44);
+      g.fill({ color: 0x3b82f6, alpha: 0.24 });
+      g.stroke({ color: 0x70e4ff, width: 4, alpha: 0.92 });
+      g.circle(0, 0, 32);
+      g.stroke({ color: 0xc084fc, width: 2.6, alpha: 0.85 });
+      g.circle(0, 0, 18);
+      g.fill({ color: 0x9cf2ff, alpha: 0.35 });
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        g.moveTo(Math.cos(a) * 18, Math.sin(a) * 18)
+          .lineTo(Math.cos(a + 0.35) * 42, Math.sin(a + 0.35) * 42);
+        g.stroke({ color: 0xe0f8ff, width: 2.2, alpha: 0.9 });
+      }
+    });
+
+    // MOBA Skill #3 — Yasuo Steel Tempest: whirling jade wind tornado cyclone!
+    bake('yasuo_tornado', (g) => {
+      g.ellipse(0, 26, 18, 7);
+      g.stroke({ color: 0x6dffb3, width: 4, alpha: 0.85 });
+      g.ellipse(0, 8, 26, 9);
+      g.stroke({ color: 0x9effc8, width: 4.5, alpha: 0.9 });
+      g.ellipse(0, -12, 34, 11);
+      g.stroke({ color: 0xffffff, width: 4.5, alpha: 0.95 });
+      g.ellipse(0, -32, 42, 13);
+      g.stroke({ color: 0x7effc0, width: 4, alpha: 0.82 });
+      g.moveTo(-14, 30).quadraticCurveTo(22, 0, -24, -36);
+      g.stroke({ color: 0xffffff, width: 3.2, alpha: 0.9 });
+    });
+
+    // MOBA Skill #4 — Orianna Sakura Shockwave: glowing pink-violet gravity vortex orb!
+    bake('vortex_orb', (g) => {
+      g.circle(0, 0, 36);
+      g.fill({ color: 0xc026d3, alpha: 0.22 });
+      g.stroke({ color: 0xff70b8, width: 3.5, alpha: 0.9 });
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        g.moveTo(Math.cos(a) * 8, Math.sin(a) * 8)
+          .quadraticCurveTo(Math.cos(a + 0.7) * 26, Math.sin(a + 0.7) * 26, Math.cos(a + 1.1) * 36, Math.sin(a + 1.1) * 36);
+        g.stroke({ color: 0xffb3dc, width: 3, alpha: 0.88 });
+      }
+      g.circle(0, 0, 12);
+      g.fill({ color: 0x2e1065, alpha: 0.88 });
+      g.stroke({ color: 0xffe4f2, width: 2.5 });
+    });
+
+    // MOBA Skill #5 — Lux Final Spark: blazing full-lane lime-gold plasma beam (128x28 anchored left-center via offset)!
+    bake('lux_beam', (g) => {
+      g.rect(-64, -14, 128, 28);
+      g.fill({ color: 0x8dff3b, alpha: 0.42 });
+      g.rect(-64, -8, 128, 16);
+      g.fill({ color: 0xfff078, alpha: 0.85 });
+      g.rect(-64, -3.5, 128, 7);
+      g.fill({ color: 0xffffff, alpha: 1 });
+    });
+
+    // MOBA Skill #6 — Brand Volcanic Lava Ground Rune Zone (Chili afterburn)
+    bake('lava_zone', (g) => {
+      g.ellipse(0, 0, 68, 34);
+      g.fill({ color: 0xff4518, alpha: 0.3 });
+      g.stroke({ color: 0xffa62b, width: 4, alpha: 0.88 });
+      g.ellipse(0, 0, 44, 21);
+      g.fill({ color: 0xff8c2b, alpha: 0.28 });
+      g.stroke({ color: 0xfff099, width: 2.2, alpha: 0.82 });
     });
 
     bake('streak', (g) => {
@@ -1674,6 +1828,8 @@ export class GameEngine {
     p.container.zIndex = pos.y + 4;
     p.hpBg.position.set(0, -106 * sc);
     p.hpFill.position.set(-22, -106 * sc);
+    p.skillBg.position.set(0, 11 * sc);
+    p.skillFill.position.set(-18, 11 * sc);
     p.starText.position.set(0, -92 * sc);
     p.shieldSprite.position.set(0, -40 * sc);
     p.recoil = 0.3;
@@ -1793,6 +1949,22 @@ export class GameEngine {
     for (const so of this.spiritOrbs) {
       this.releaseFxSprite(so.sprite);
     }
+    for (const lw of this.laneWaves) {
+      this.releaseFxSprite(lw.sprite);
+    }
+    for (const wp of this.warpPortals) {
+      this.releaseFxSprite(wp.srcSprite);
+      this.releaseFxSprite(wp.dstSprite);
+    }
+    for (const gv of this.gravityVortices) {
+      this.releaseFxSprite(gv.sprite);
+    }
+    for (const lb of this.laserBeams) {
+      this.releaseFxSprite(lb.sprite);
+    }
+    for (const lz of this.lavaZones) {
+      this.releaseFxSprite(lz.sprite);
+    }
     for (const pt of this.particles) {
       this.releaseFxSprite(pt.sprite);
     }
@@ -1814,6 +1986,11 @@ export class GameEngine {
     this.ricochetBolts = [];
     this.sakuraMeteors = [];
     this.spiritOrbs = [];
+    this.laneWaves = [];
+    this.warpPortals = [];
+    this.gravityVortices = [];
+    this.laserBeams = [];
+    this.lavaZones = [];
     this.sunOrbs = [];
     this.lanterns = [];
     this.particles = [];
@@ -2041,6 +2218,28 @@ export class GameEngine {
     hpFill.visible = false;
     container.addChild(hpFill);
 
+    // Sleek MOBA Signature Skill Charge Bar beneath each spirit's feet!
+    const skillMax = def.skillCooldown ?? 0;
+    const hasSkillBar = skillMax > 0;
+    const skillBg = new Sprite(Texture.WHITE);
+    skillBg.anchor.set(0.5);
+    skillBg.width = 38;
+    skillBg.height = 4.5;
+    skillBg.tint = 0x161f2e;
+    skillBg.alpha = 0.72;
+    skillBg.position.set(0, 11 * sc);
+    skillBg.visible = hasSkillBar;
+    container.addChild(skillBg);
+
+    const skillFill = new Sprite(Texture.WHITE);
+    skillFill.anchor.set(0, 0.5);
+    skillFill.width = 14;
+    skillFill.height = 2.6;
+    skillFill.tint = 0x4de8ff;
+    skillFill.position.set(-18, 11 * sc);
+    skillFill.visible = hasSkillBar;
+    container.addChild(skillFill);
+
     const starText = new Text({
       text: '',
       style: {
@@ -2067,6 +2266,8 @@ export class GameEngine {
       maxHp,
       lastDrawnHp: maxHp,
       timer: id === 'sun' ? 2.2 : id === 'lotus' ? 1.5 : 0.45,
+      skillTimer: skillMax > 0 ? skillMax * 0.55 : 0,
+      skillMax,
       burstRemaining: 0,
       burstTimer: 0,
       shotCount: 0,
@@ -2085,6 +2286,8 @@ export class GameEngine {
       shadow,
       hpBg,
       hpFill,
+      skillBg,
+      skillFill,
       starText,
     });
 
@@ -2535,6 +2738,22 @@ export class GameEngine {
         }
       }
     }
+
+    // Brand-style Volcanic Lava Zone left burning on the ground for 4.5s!
+    const lavaSp = this.acquireFxSprite('lava_zone', 0xffffff, true, this.shadowLayer);
+    const lsc = rowScale(plant.row);
+    lavaSp.position.set(center.x, center.y + 4);
+    lavaSp.scale.set(1.45 * lsc);
+    this.lavaZones.push({
+      row: plant.row,
+      colF: plant.col + 0.5,
+      life: 4.5,
+      maxLife: 4.5,
+      tickTimer: 0.25,
+      dps: 60,
+      sprite: lavaSp,
+    });
+    this.spawnFloatingText(center.x, center.y - 96, '🌋 ĐỊA NGỤC HỎA TRẬN!', 0xff7043);
 
     const idx = this.plants.indexOf(plant);
     if (idx !== -1) {
@@ -3359,6 +3578,11 @@ export class GameEngine {
     this.updatePlants(dt);
     this.updateProjectiles(dt);
     this.updateRicochetBolts(dt);
+    this.updateLaneWaves(dt);
+    this.updateWarpPortals(dt);
+    this.updateGravityVortices(dt);
+    this.updateLaserBeams(dt);
+    this.updateLavaZones(dt);
     this.updateSakuraMeteors(dt);
     this.updateSpiritOrbs(dt);
     this.updateEnemies(dt);
@@ -3623,6 +3847,25 @@ export class GameEngine {
       }
 
       const laneEnemies = this.enemiesByRow[p.row];
+
+      // MOBA Signature Skill Charge Bar & Auto-Cast Trigger!
+      if (p.skillMax > 0) {
+        const skillSpeed = rateMult * (this.prepTimer > 0 ? 0.5 : 1);
+        if (p.skillTimer > 0) {
+          p.skillTimer = Math.max(0, p.skillTimer - dt * skillSpeed);
+        }
+        const chargeRatio = Math.max(0, Math.min(1, 1 - p.skillTimer / p.skillMax));
+        p.skillFill.width = 36 * chargeRatio;
+        p.skillFill.tint = chargeRatio >= 0.99 ? 0xffe04d : 0x4de8ff;
+
+        if (p.skillTimer <= 0 && this.prepTimer <= 0) {
+          if (this.tryTriggerPlantSkill(p, laneEnemies)) {
+            p.skillTimer = p.skillMax;
+            p.skillFill.width = 0;
+          }
+        }
+      }
+
       if (p.type === 'sun') {
         p.timer -= dt * rateMult;
         if (p.timer <= 0) {
@@ -3676,6 +3919,532 @@ export class GameEngine {
             }
           }
         }
+      }
+    }
+  }
+
+  /** MOBA-Inspired Signature Skills for all Botanical Spirits! */
+  private tryTriggerPlantSkill(p: PlantEntity, laneEnemies: EnemyEntity[]): boolean {
+    const pos = getCellCenter(p.row, p.col);
+    const sc = rowScale(p.row);
+    const lvMult = 1 + (p.level - 1) * 0.55;
+
+    if (p.type === 'sun') {
+      // ☀️ Bình Minh Rực Rỡ: spawns bonus Sun & boosts nearby 3×3 allies' MOBA Skill Charge +18%!
+      const val = 25 + (p.level - 1) * 15;
+      this.spawnSunOrb(pos.x, pos.y - 52, pos.y + 6, val, true);
+      this.spawnRing(pos.x, pos.y - 24, 0xffe46b, 20, 4.4, 0.42);
+      this.spawnHitStar(pos.x, pos.y - 34, 0xfff3a8, 30);
+      for (const ally of this.plants) {
+        if (ally !== p && ally.skillMax > 0 && Math.abs(ally.row - p.row) <= 1 && Math.abs(ally.col - p.col) <= 1) {
+          ally.skillTimer = Math.max(0, ally.skillTimer - ally.skillMax * 0.18);
+        }
+      }
+      p.recoil = 0.42;
+      sound.playSun();
+      return true;
+    }
+
+    if (p.type === 'pea') {
+      // 🌙 Cung Ánh Sáng (Ezreal Trueshot Barrage!): giant crescent energy wave piercing EVERY enemy in the entire row!
+      let hasEnemyAhead = false;
+      for (let i = 0; i < laneEnemies.length; i++) {
+        if (laneEnemies[i].colF > p.col + 0.15 && laneEnemies[i].colF < COLS + 0.6) {
+          hasEnemyAhead = true;
+          break;
+        }
+      }
+      if (!hasEnemyAhead) return false;
+
+      const sp = this.acquireFxSprite('ezreal_wave', 0xffffff, true);
+      const startPos = gridToWorld(p.row + 0.44, p.col + 0.7);
+      sp.position.set(startPos.x, startPos.y - 38 * sc);
+      sp.scale.set(1.12 * sc * (1 + (p.level - 1) * 0.12));
+
+      this.laneWaves.push({
+        kind: 'ezreal',
+        row: p.row,
+        colF: p.col + 0.7,
+        maxColF: COLS + 1.0,
+        speed: 7.4,
+        damage: Math.round(108 * lvMult),
+        knockback: 0.42,
+        stunDuration: 0,
+        element: 'pea',
+        hitEnemyIds: [],
+        trailTimer: 0,
+        sprite: sp,
+      });
+      p.recoil = 0.5;
+      p.lungeX = -14 * sc;
+      this.screenShake = Math.max(this.screenShake, 5.5);
+      this.spawnRing(startPos.x, startPos.y - 38 * sc, 0xffe875, 16, 3.4, 0.28);
+      this.spawnFloatingText(pos.x, pos.y - 84, '🌙 CUNG ÁNH SÁNG!', 0x8dffb0);
+      sound.playEzrealWave();
+      return true;
+    }
+
+    if (p.type === 'wall') {
+      // 🛡 Tường Rễ Bất Hoại (Braum Unbreakable!): slams golden barrier wave forward 2.3 tiles, stunning + pushing back Yokai & self-healing!
+      let hasCloseEnemy = false;
+      for (let i = 0; i < laneEnemies.length; i++) {
+        if (laneEnemies[i].colF >= p.col - 0.2 && laneEnemies[i].colF <= p.col + 2.4) {
+          hasCloseEnemy = true;
+          break;
+        }
+      }
+      if (!hasCloseEnemy) return false;
+
+      const sp = this.acquireFxSprite('ezreal_wave', 0xffd54f, true);
+      const startPos = gridToWorld(p.row + 0.45, p.col + 0.55);
+      sp.position.set(startPos.x, startPos.y - 30 * sc);
+      sp.scale.set(0.95 * sc);
+
+      this.laneWaves.push({
+        kind: 'braum',
+        row: p.row,
+        colF: p.col + 0.55,
+        maxColF: p.col + 2.55,
+        speed: 5.8,
+        damage: Math.round(52 * lvMult),
+        knockback: 0.85,
+        stunDuration: 1.25,
+        element: 'pierce',
+        hitEnemyIds: [],
+        trailTimer: 0,
+        sprite: sp,
+      });
+      const heal = Math.round(p.maxHp * 0.15);
+      p.hp = Math.min(p.maxHp, p.hp + heal);
+      p.recoil = 0.45;
+      this.screenShake = Math.max(this.screenShake, 5.0);
+      this.spawnRing(pos.x, pos.y - 24, 0xffd54f, 18, 3.2, 0.34);
+      this.spawnFloatingText(pos.x, pos.y - 84, '🛡 RỄ BẤT HOẠI!', 0xffe066);
+      sound.playBossSlam();
+      return true;
+    }
+
+    if (p.type === 'ice') {
+      // 🌀 Cổng Truyền Tống (Ryze Realm Warp!): opens glowing arcane portal under frontmost Yokai pack & warps them all the way back to col 8.4!
+      let frontEnemy: EnemyEntity | null = null;
+      for (let i = 0; i < laneEnemies.length; i++) {
+        const e = laneEnemies[i];
+        if (e.colF > p.col + 0.1 && e.colF < COLS - 0.6) {
+          if (!frontEnemy || e.colF < frontEnemy.colF) frontEnemy = e;
+        }
+      }
+      if (!frontEnemy) return false;
+
+      const srcCol = frontEnemy.colF;
+      const destCol = COLS - 0.5;
+      // Pick a slightly shifted destination row if possible so it truly feels like spatial teleportation!
+      const altRows = [p.row, Math.max(0, p.row - 1), Math.min(ROWS - 1, p.row + 1)];
+      const destRow = altRows[Math.floor(Math.random() * altRows.length)];
+
+      const srcPos = gridToWorld(p.row + 0.54, srcCol);
+      const dstPos = gridToWorld(destRow + 0.54, destCol);
+      const srcSp = this.acquireFxSprite('ryze_portal', 0xffffff, true);
+      srcSp.position.set(srcPos.x, srcPos.y);
+      srcSp.scale.set(sc * 1.15, sc * 0.58);
+
+      const dstSp = this.acquireFxSprite('ryze_portal', 0xc084fc, true);
+      dstSp.position.set(dstPos.x, dstPos.y);
+      dstSp.scale.set(rowScale(destRow) * 1.05, rowScale(destRow) * 0.52);
+      dstSp.alpha = 0.45;
+
+      this.warpPortals.push({
+        row: p.row,
+        colF: srcCol,
+        destRow,
+        destColF: destCol,
+        radius: 1.55,
+        damage: Math.round(62 * lvMult),
+        timer: 0.72,
+        maxTimer: 0.72,
+        warped: false,
+        exitTimer: 0.45,
+        srcSprite: srcSp,
+        dstSprite: dstSp,
+      });
+      p.recoil = 0.42;
+      this.spawnRing(pos.x, pos.y - 34, 0x70e4ff, 16, 3.0, 0.3);
+      this.spawnFloatingText(srcPos.x, srcPos.y - 78, '🌀 CỔNG TRUYỀN TỐNG!', 0x80ecff);
+      sound.playRyzePortal(false);
+      return true;
+    }
+
+    if (p.type === 'bamboo') {
+      // 🌪 Lốc Xoáy Kiếm Khí (Yasuo Steel Tempest!): launches a whirling jade tornado 5.5 tiles down the lane!
+      let hasEnemyAhead = false;
+      for (let i = 0; i < laneEnemies.length; i++) {
+        if (laneEnemies[i].colF > p.col - 0.1 && laneEnemies[i].colF < p.col + 6.2) {
+          hasEnemyAhead = true;
+          break;
+        }
+      }
+      if (!hasEnemyAhead) return false;
+
+      const sp = this.acquireFxSprite('yasuo_tornado', 0xffffff, true);
+      const startPos = gridToWorld(p.row + 0.48, p.col + 0.65);
+      sp.position.set(startPos.x, startPos.y - 36 * sc);
+      sp.scale.set(1.08 * sc);
+
+      this.laneWaves.push({
+        kind: 'yasuo',
+        row: p.row,
+        colF: p.col + 0.65,
+        maxColF: Math.min(COLS + 0.8, p.col + 5.8),
+        speed: 5.4,
+        damage: Math.round(118 * lvMult),
+        knockback: 0.72,
+        stunDuration: 0.45,
+        element: 'pierce',
+        hitEnemyIds: [],
+        trailTimer: 0,
+        sprite: sp,
+      });
+      p.lungeX = 24 * sc;
+      p.recoil = 0.46;
+      this.screenShake = Math.max(this.screenShake, 4.8);
+      this.spawnFloatingText(pos.x, pos.y - 84, '🌪 LỐC XOÁY!', 0x7effc0);
+      sound.playEzrealWave();
+      return true;
+    }
+
+    if (p.type === 'mortar') {
+      // 🌌 Hố Đen Anh Đào (Orianna Shockwave!): pulls nearby Yokai across 3 lanes inward then explodes!
+      let targetEnemy: EnemyEntity | null = null;
+      for (let i = 0; i < laneEnemies.length; i++) {
+        const e = laneEnemies[i];
+        if (e.colF > p.col + 0.6 && e.colF < COLS + 0.2) {
+          if (!targetEnemy || e.colF < targetEnemy.colF) targetEnemy = e;
+        }
+      }
+      if (!targetEnemy) return false;
+
+      const vCol = targetEnemy.colF;
+      const vPos = gridToWorld(p.row + 0.5, vCol);
+      const sp = this.acquireFxSprite('vortex_orb', 0xffffff, true);
+      sp.position.set(vPos.x, vPos.y - 34 * sc);
+      sp.scale.set(0.45 * sc);
+
+      this.gravityVortices.push({
+        row: p.row,
+        colF: vCol,
+        damage: Math.round(155 * lvMult),
+        timer: 0.7,
+        maxTimer: 0.7,
+        sprite: sp,
+      });
+      p.recoil = 0.45;
+      this.spawnRing(vPos.x, vPos.y - 34 * sc, 0xff85c0, 26, 3.8, 0.42);
+      this.spawnFloatingText(vPos.x, vPos.y - 82, '🌌 HỐ ĐEN ANH ĐÀO!', 0xff85c0);
+      sound.playVortexPull();
+      return true;
+    }
+
+    if (p.type === 'lotus') {
+      // ✨ Thánh Quang Hồi Sinh (Soraka Wish!): global heal across ALL spirits + +25% MOBA Skill Charge!
+      const globalHeal = Math.round(45 * lvMult);
+      this.spawnRing(pos.x, pos.y - 26, 0xffe87d, 26, 6.2, 0.55);
+      for (const ally of this.plants) {
+        const ap = getCellCenter(ally.row, ally.col);
+        if (ally.hp < ally.maxHp) {
+          ally.hp = Math.min(ally.maxHp, ally.hp + globalHeal);
+          this.spawnRing(ap.x, ap.y - 22, 0x8ef58c, 14, 2.4, 0.3);
+        }
+        if (ally !== p && ally.skillMax > 0) {
+          ally.skillTimer = Math.max(0, ally.skillTimer - ally.skillMax * 0.25);
+        }
+      }
+      p.recoil = 0.4;
+      this.spawnFloatingText(WORLD_W * 0.5, WORLD_H * 0.34, '✨ THÁNH QUANG HỒI SINH!', 0xffe87d);
+      sound.playHeal();
+      return true;
+    }
+
+    if (p.type === 'wasabi') {
+      // ⚡ Đại Pháo Quang Năng (Lux Final Spark!): thin lock-on sightline → INSTANT full-lane plasma laser!
+      let hasEnemyAhead = false;
+      for (let i = 0; i < laneEnemies.length; i++) {
+        if (laneEnemies[i].colF > p.col + 0.2 && laneEnemies[i].colF < COLS + 0.6) {
+          hasEnemyAhead = true;
+          break;
+        }
+      }
+      if (!hasEnemyAhead) return false;
+
+      const startPos = gridToWorld(p.row + 0.44, p.col + 0.65);
+      const endPos = gridToWorld(p.row + 0.44, COLS + 0.9);
+      const len = Math.max(80, endPos.x - startPos.x);
+      const sp = this.acquireFxSprite('lux_beam', 0xd9ff70, true);
+      sp.position.set(startPos.x + len * 0.5, startPos.y - 38 * sc);
+      sp.scale.set(len / 128, 0.22);
+      sp.alpha = 0.72;
+
+      this.laserBeams.push({
+        row: p.row,
+        startColF: p.col + 0.4,
+        damage: Math.round(135 * lvMult),
+        timer: 0.72,
+        chargeTime: 0.36,
+        fired: false,
+        sprite: sp,
+      });
+      p.recoil = 0.48;
+      this.spawnRing(startPos.x, startPos.y - 38 * sc, 0xd9ff70, 14, 2.8, 0.32);
+      this.spawnFloatingText(pos.x, pos.y - 84, '⚡ ĐẠI PHÁO QUANG NĂNG!', 0xe0ff70);
+      sound.playSwap();
+      return true;
+    }
+
+    return false;
+  }
+
+  private updateLaneWaves(dt: number): void {
+    const pCap = this.getParticleCap();
+    for (let i = this.laneWaves.length - 1; i >= 0; i--) {
+      const lw = this.laneWaves[i];
+      lw.colF += lw.speed * dt;
+      const sc = rowScale(lw.row);
+      const pos = gridToWorld(lw.row + 0.46, lw.colF);
+      lw.sprite.position.set(pos.x, pos.y - 36 * sc);
+
+      if (lw.kind === 'yasuo') {
+        lw.sprite.scale.set((1.05 + Math.sin(this.elapsed * 26) * 0.14) * sc, 1.12 * sc);
+      }
+
+      lw.trailTimer -= dt;
+      if (lw.trailTimer <= 0 && this.particles.length < pCap) {
+        lw.trailTimer = 0.04;
+        const col = lw.kind === 'ezreal' ? 0xffe875 : lw.kind === 'yasuo' ? 0x7effc0 : 0xffd54f;
+        const tr = this.acquireFxSprite('streak', col, true);
+        tr.position.set(pos.x - 18, pos.y - 36 * sc + (Math.random() - 0.5) * 28);
+        tr.scale.set(1.1);
+        this.particles.push({
+          x: tr.x,
+          y: tr.y,
+          vx: -60,
+          vy: (Math.random() - 0.5) * 35,
+          gravity: 0,
+          life: 0.18,
+          maxLife: 0.18,
+          baseScale: 1.1,
+          expandScale: 0,
+          isRing: false,
+          sprite: tr,
+        });
+      }
+
+      const laneEnemies = this.enemiesByRow[lw.row];
+      for (let eIdx = 0; eIdx < laneEnemies.length; eIdx++) {
+        const e = laneEnemies[eIdx];
+        if (e.hp > 0 && Math.abs(e.colF - lw.colF) < 0.72 && !lw.hitEnemyIds.includes(e.id)) {
+          lw.hitEnemyIds.push(e.id);
+          this.damageEnemy(e, lw.damage, lw.element, lw.knockback);
+          if (lw.stunDuration > 0) {
+            e.freezeTimer = Math.max(e.freezeTimer, lw.stunDuration);
+          }
+          const ep = gridToWorld(e.row + 0.45, e.colF);
+          const col = lw.kind === 'ezreal' ? 0xffe875 : lw.kind === 'yasuo' ? 0x7effc0 : 0xffd54f;
+          this.spawnHitStar(ep.x, ep.y - 34, col, 34);
+          this.spawnImpactSparks(ep.x, ep.y - 34, col, 5, 280, 0);
+          sound.playHit('normal');
+        }
+      }
+
+      if (lw.colF >= lw.maxColF) {
+        this.releaseFxSprite(lw.sprite);
+        this.laneWaves.splice(i, 1);
+      }
+    }
+  }
+
+  private updateWarpPortals(dt: number): void {
+    for (let i = this.warpPortals.length - 1; i >= 0; i--) {
+      const wp = this.warpPortals[i];
+      wp.srcSprite.rotation += dt * 4.2;
+      wp.dstSprite.rotation -= dt * 4.2;
+
+      if (!wp.warped) {
+        wp.timer -= dt;
+        const p = 1 - Math.max(0, wp.timer / wp.maxTimer);
+        wp.srcSprite.alpha = 0.65 + p * 0.35;
+        wp.dstSprite.alpha = 0.35 + p * 0.55;
+
+        if (wp.timer <= 0) {
+          wp.warped = true;
+          const srcPos = gridToWorld(wp.row + 0.52, wp.colF);
+          const dstPos = gridToWorld(wp.destRow + 0.52, wp.destColF);
+          this.spawnRing(srcPos.x, srcPos.y - 16, 0x70e4ff, 22, 4.4, 0.34);
+          this.spawnRing(dstPos.x, dstPos.y - 16, 0xc084fc, 22, 4.4, 0.34);
+          this.spawnHitStar(srcPos.x, srcPos.y - 26, 0x9cf2ff, 44);
+          this.spawnHitStar(dstPos.x, dstPos.y - 26, 0xd8b4fe, 44);
+          sound.playRyzePortal(true);
+          this.screenShake = Math.max(this.screenShake, 6.0);
+
+          let warpedCount = 0;
+          for (let eIdx = 0; eIdx < this.enemies.length; eIdx++) {
+            const e = this.enemies[eIdx];
+            if (e.hp > 0 && Math.abs(e.row - wp.row) <= 1 && Math.abs(e.colF - wp.colF) <= wp.radius) {
+              warpedCount++;
+              const isBoss = ENEMIES[e.type].isBoss;
+              if (isBoss) {
+                e.colF = Math.min(COLS - 0.3, e.colF + 2.8);
+              } else {
+                e.row = wp.destRow;
+                e.colF = wp.destColF + (Math.random() - 0.5) * 0.45;
+              }
+              this.damageEnemy(e, wp.damage, 'ice', 0.15);
+              e.slowTimer = Math.max(e.slowTimer, 4.5);
+              e.slowFactor = 0.45;
+            }
+          }
+          if (warpedCount > 0) {
+            this.spawnFloatingText(dstPos.x, dstPos.y - 74, `🌀 DỊCH CHUYỂN ×${warpedCount}!`, 0x9cf2ff);
+          }
+        }
+      } else {
+        wp.exitTimer -= dt;
+        const a = Math.max(0, wp.exitTimer / 0.45);
+        wp.srcSprite.alpha = a;
+        wp.dstSprite.alpha = a;
+        if (wp.exitTimer <= 0) {
+          this.releaseFxSprite(wp.srcSprite);
+          this.releaseFxSprite(wp.dstSprite);
+          this.warpPortals.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  private updateGravityVortices(dt: number): void {
+    for (let i = this.gravityVortices.length - 1; i >= 0; i--) {
+      const gv = this.gravityVortices[i];
+      gv.timer -= dt;
+      const p = 1 - Math.max(0, gv.timer / gv.maxTimer);
+      const sc = rowScale(gv.row);
+      gv.sprite.rotation -= dt * (6 + p * 12);
+      gv.sprite.scale.set((0.45 + p * 1.15) * sc);
+
+      // Pull nearby enemies smoothly inward toward the gravity vortex center (Orianna Shockwave!)
+      for (let eIdx = 0; eIdx < this.enemies.length; eIdx++) {
+        const e = this.enemies[eIdx];
+        if (e.hp > 0 && Math.abs(e.row - gv.row) <= 1 && Math.abs(e.colF - gv.colF) <= 2.2) {
+          const pullStr = ENEMIES[e.type].isBoss ? 0.45 : 2.6;
+          e.colF += (gv.colF - e.colF) * Math.min(1, dt * pullStr);
+        }
+      }
+
+      if (gv.timer <= 0) {
+        const vPos = gridToWorld(gv.row + 0.5, gv.colF);
+        this.spawnHitStar(vPos.x, vPos.y - 26, 0xff85c0, 52);
+        this.spawnRing(vPos.x, vPos.y - 20, 0xffe4f2, 20, 5.2, 0.34);
+        this.spawnRing(vPos.x, vPos.y - 20, 0xd946ef, 26, 4.8, 0.42);
+        this.spawnImpactSparks(vPos.x, vPos.y - 26, 0xff94ca, 10, 320);
+        sound.playHit('mortar');
+        this.screenShake = Math.max(this.screenShake, 8.5);
+
+        for (let eIdx = 0; eIdx < this.enemies.length; eIdx++) {
+          const e = this.enemies[eIdx];
+          if (e.hp > 0 && Math.abs(e.row - gv.row) <= 1 && Math.abs(e.colF - gv.colF) <= 2.0) {
+            if (!ENEMIES[e.type].isBoss && e.row !== gv.row) {
+              // Group pulled non-boss enemies cleanly into the vortex's lane!
+              e.row = gv.row;
+            }
+            this.damageEnemy(e, gv.damage, 'blossom', 0.35);
+          }
+        }
+        this.releaseFxSprite(gv.sprite);
+        this.gravityVortices.splice(i, 1);
+      }
+    }
+  }
+
+  private updateLaserBeams(dt: number): void {
+    for (let i = this.laserBeams.length - 1; i >= 0; i--) {
+      const lb = this.laserBeams[i];
+      lb.timer -= dt;
+      const elapsed = 0.72 - lb.timer;
+
+      if (!lb.fired) {
+        // Charging sightline pulsing brighter right before firing!
+        const p = Math.min(1, elapsed / lb.chargeTime);
+        lb.sprite.alpha = 0.45 + p * 0.55;
+        lb.sprite.scale.y = 0.16 + p * 0.22;
+        if (elapsed >= lb.chargeTime) {
+          lb.fired = true;
+          lb.sprite.tint = 0xffffff;
+          lb.sprite.scale.y = 1.85;
+          lb.sprite.alpha = 1;
+          sound.playLaserBeam();
+          this.screenShake = Math.max(this.screenShake, 9.5);
+
+          const laneEnemies = this.enemiesByRow[lb.row];
+          for (let eIdx = 0; eIdx < laneEnemies.length; eIdx++) {
+            const e = laneEnemies[eIdx];
+            if (e.hp > 0 && e.colF >= lb.startColF) {
+              this.damageEnemy(e, lb.damage, 'wasabi', 0.36);
+              const ep = gridToWorld(e.row + 0.45, e.colF);
+              this.spawnHitStar(ep.x, ep.y - 34, 0xfff078, 36);
+              this.spawnImpactSparks(ep.x, ep.y - 34, 0xb4ff4d, 6, 300, 0);
+            }
+          }
+        }
+      } else {
+        const fade = Math.max(0, lb.timer / (0.72 - lb.chargeTime));
+        lb.sprite.alpha = fade;
+        lb.sprite.scale.y = 1.85 * Math.max(0.15, fade);
+      }
+
+      if (lb.timer <= 0) {
+        this.releaseFxSprite(lb.sprite);
+        this.laserBeams.splice(i, 1);
+      }
+    }
+  }
+
+  private updateLavaZones(dt: number): void {
+    const pCap = this.getParticleCap();
+    for (let i = this.lavaZones.length - 1; i >= 0; i--) {
+      const lz = this.lavaZones[i];
+      lz.life -= dt;
+      lz.sprite.alpha = Math.min(0.88, (lz.life / 0.8) * 0.88) * (0.85 + 0.15 * Math.sin(this.elapsed * 9));
+
+      lz.tickTimer -= dt;
+      if (lz.tickTimer <= 0) {
+        lz.tickTimer = 0.38;
+        const dmg = Math.round(lz.dps * 0.38);
+        for (let eIdx = 0; eIdx < this.enemies.length; eIdx++) {
+          const e = this.enemies[eIdx];
+          if (e.hp > 0 && Math.abs(e.row - lz.row) <= 1 && Math.abs(e.colF - lz.colF) <= 1.65) {
+            this.damageEnemy(e, dmg, 'fire', 0.04);
+          }
+        }
+        if (this.particles.length < pCap) {
+          const zPos = gridToWorld(lz.row + 0.55, lz.colF);
+          const emb = this.acquireFxSprite('dot', 0xff702b, true);
+          emb.position.set(zPos.x + (Math.random() - 0.5) * 90, zPos.y + (Math.random() - 0.5) * 35);
+          emb.scale.set(0.75);
+          this.particles.push({
+            x: emb.x,
+            y: emb.y,
+            vx: (Math.random() - 0.5) * 26,
+            vy: -75 - Math.random() * 40,
+            gravity: 0,
+            life: 0.42,
+            maxLife: 0.42,
+            baseScale: 0.75,
+            expandScale: 0,
+            isRing: false,
+            sprite: emb,
+          });
+        }
+      }
+
+      if (lz.life <= 0) {
+        this.releaseFxSprite(lz.sprite);
+        this.lavaZones.splice(i, 1);
       }
     }
   }

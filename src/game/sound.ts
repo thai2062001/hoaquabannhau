@@ -546,6 +546,106 @@ class SoundEngine {
     osc.stop(t + 0.14);
   }
 
+  public playEzrealWave(): void {
+    if (!this.canPlay('ezreal_wave', 140)) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    [523.3, 784.0, 1046.5, 1318.5].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t + i * 0.03);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.18, t + i * 0.03 + 0.22);
+      g.gain.setValueAtTime(0.08, t + i * 0.03);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.03 + 0.26);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t + i * 0.03);
+      osc.stop(t + i * 0.03 + 0.28);
+    });
+    const n = ctx.createBufferSource();
+    n.buffer = this.getNoiseBuffer(ctx);
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(1400, t);
+    f.frequency.exponentialRampToValueAtTime(2800, t + 0.22);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.11, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    n.connect(f).connect(ng).connect(ctx.destination);
+    n.start(t);
+    n.stop(t + 0.27);
+  }
+
+  public playRyzePortal(isWarp = false): void {
+    if (!this.canPlay(isWarp ? 'ryze_warp' : 'ryze_open', 120)) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    if (isWarp) {
+      osc.frequency.setValueAtTime(220, t);
+      osc.frequency.exponentialRampToValueAtTime(1120, t + 0.18);
+      g.gain.setValueAtTime(0.14, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+    } else {
+      osc.frequency.setValueAtTime(480, t);
+      osc.frequency.exponentialRampToValueAtTime(260, t + 0.26);
+      g.gain.setValueAtTime(0.09, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    }
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.32);
+  }
+
+  public playLaserBeam(): void {
+    if (!this.canPlay('lux_laser', 140)) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const saw = ctx.createOscillator();
+    const sg = ctx.createGain();
+    saw.type = 'sawtooth';
+    saw.frequency.setValueAtTime(880, t);
+    saw.frequency.exponentialRampToValueAtTime(160, t + 0.34);
+    sg.gain.setValueAtTime(0.14, t);
+    sg.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+    saw.connect(sg).connect(ctx.destination);
+    saw.start(t);
+    saw.stop(t + 0.38);
+
+    const high = ctx.createOscillator();
+    const hg = ctx.createGain();
+    high.type = 'sine';
+    high.frequency.setValueAtTime(1960, t);
+    high.frequency.exponentialRampToValueAtTime(980, t + 0.26);
+    hg.gain.setValueAtTime(0.07, t);
+    hg.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+    high.connect(hg).connect(ctx.destination);
+    high.start(t);
+    high.stop(t + 0.3);
+  }
+
+  public playVortexPull(): void {
+    if (!this.canPlay('vortex_pull', 140)) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(340, t);
+    osc.frequency.exponentialRampToValueAtTime(120, t + 0.32);
+    g.gain.setValueAtTime(0.13, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.36);
+  }
+
   public playFanfare(win: boolean): void {
     const ctx = this.ensureContext();
     if (!ctx) return;

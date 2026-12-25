@@ -100,6 +100,9 @@ export interface PlantDef {
   slowFactor?: number;
   slowDuration?: number;
   isExplosive?: boolean;
+  skillName?: string;
+  skillDesc?: string;
+  skillCooldown?: number;
 }
 
 export interface EnemyDef {
