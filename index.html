@@ -18,12 +18,18 @@
       <div id="game-stage">
         <div id="canvas-container"></div>
 
-        <!-- Game HUD (Desktop: top bar; Mobile: clean top bar + RIGHT-SIDE vertical plant shop!) -->
+        <!-- Game HUD (Desktop: top bar; Mobile: clean top bar + RIGHT-SIDE translucent plant shop!) -->
         <header id="hud" class="hud hidden" aria-label="Thanh điều khiển trận đấu">
           <div class="hud-top-row">
-            <div class="sun-bank" title="Ánh Nắng (Sun)">
-              <span class="sun-icon" aria-hidden="true">☀</span>
-              <span id="sun-value">175</span>
+            <div class="hud-top-left">
+              <div class="sun-bank" title="Ánh Nắng (Sun)">
+                <span class="sun-icon" aria-hidden="true">☀</span>
+                <span id="sun-value">175</span>
+              </div>
+              <button id="ult-btn" class="ult-btn" type="button" title="Tuyệt chiêu Nhất Kiếm Anh Đào (phím Space)">
+                <div id="ult-fill" class="ult-fill"></div>
+                <span class="ult-text" id="ult-text">⚡ 40%</span>
+              </button>
             </div>
 
             <div class="hud-right">
@@ -51,12 +57,28 @@
 
           <aside class="seed-dock" aria-label="Cửa hàng Hoa Quả">
             <div id="seed-bar" class="seed-bar" role="toolbar" aria-label="Chọn Hoa Quả"></div>
-            <button id="shovel-btn" class="tool-btn" type="button" title="Xẻng: Nhổ bỏ cây (phím X)">
-              <span class="tool-icon" aria-hidden="true">⛏</span>
-              <span class="tool-label">Nhổ</span>
-            </button>
+            <div class="tool-row">
+              <button id="move-btn" class="tool-btn move-tool" type="button" title="Đổi chỗ / Di chuyển / Ghép cây trên sân (phím M)">
+                <span class="tool-icon" aria-hidden="true">⇄</span>
+                <span class="tool-label">Đổi</span>
+                <div id="move-cd" class="seed-cooldown"></div>
+              </button>
+              <button id="shovel-btn" class="tool-btn" type="button" title="Xẻng: Nhổ bỏ cây (phím X)">
+                <span class="tool-icon" aria-hidden="true">⛏</span>
+                <span class="tool-label">Nhổ</span>
+              </button>
+            </div>
           </aside>
         </header>
+
+        <!-- Omikuji Roguelike Boon Draft Modal -->
+        <section id="boon-overlay" class="overlay hidden" role="dialog" aria-modal="true">
+          <div class="boon-modal">
+            <div class="boon-eyebrow">⛩ BÙA ĐỀN THẦN OMIKUJI • CHỌN 1 PHÚC LỢI</div>
+            <h2>Sức Mạnh Bộc Phát!</h2>
+            <div id="boon-grid" class="boon-grid"></div>
+          </div>
+        </section>
 
         <!-- Subtle plant info / merge tip pill -->
         <div id="plant-tip" class="plant-tip hidden"></div>

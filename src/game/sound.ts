@@ -201,6 +201,104 @@ class SoundEngine {
     sub.stop(t + 0.4);
   }
 
+  /** High-impact anime katana draw + cherry blossom sonic slash */
+  public playKatanaSlash(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    // Metallic katana ring
+    [1760, 2637, 3520].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t + i * 0.015);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.92, t + 0.45);
+      g.gain.setValueAtTime(0.08 / (i + 1), t + i * 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + 0.46);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t + i * 0.015);
+      osc.stop(t + 0.48);
+    });
+    // Wind whoosh + bass drop
+    const n = ctx.createBufferSource();
+    n.buffer = this.getNoiseBuffer(ctx);
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(3200, t);
+    f.frequency.exponentialRampToValueAtTime(420, t + 0.25);
+    f.Q.value = 1.2;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.24, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+    n.connect(f).connect(ng).connect(ctx.destination);
+    n.start(t);
+    n.stop(t + 0.3);
+
+    const sub = ctx.createOscillator();
+    const sg = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(160, t);
+    sub.frequency.exponentialRampToValueAtTime(42, t + 0.3);
+    sg.gain.setValueAtTime(0.28, t);
+    sg.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+    sub.connect(sg).connect(ctx.destination);
+    sub.start(t);
+    sub.stop(t + 0.33);
+  }
+
+  /** Distinct chime/crack for Melt, Shatter, or Sakura Vortex reactions */
+  public playReaction(kind: 'melt' | 'shatter' | 'vortex'): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const freqs =
+      kind === 'shatter' ? [1480, 2217, 2960] : kind === 'melt' ? [520, 780, 1170] : [660, 880, 1320];
+    freqs.forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = kind === 'shatter' ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(f, t + i * 0.025);
+      g.gain.setValueAtTime(0.07, t + i * 0.025);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.025 + 0.22);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t + i * 0.025);
+      osc.stop(t + i * 0.025 + 0.24);
+    });
+  }
+
+  public playSwap(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(380, t);
+    osc.frequency.exponentialRampToValueAtTime(760, t + 0.09);
+    g.gain.setValueAtTime(0.11, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.12);
+  }
+
+  public playBoonPick(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    [587.3, 784.0, 987.8, 1174.7].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t + i * 0.05);
+      g.gain.setValueAtTime(0.1, t + i * 0.05);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.05 + 0.26);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t + i * 0.05);
+      osc.stop(t + i * 0.05 + 0.28);
+    });
+  }
+
   public playShovel(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;

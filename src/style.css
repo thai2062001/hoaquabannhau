@@ -1341,3 +1341,293 @@ body {
 }
 
 
+
+/* ==================== ANIME ULTIMATE, TACTICAL SWAP & OMIKUJI BOONS ==================== */
+.hud-top-left {
+  order: 1;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: clamp(86px, 8vw, 104px);
+  flex-shrink: 0;
+}
+
+.hud-top-left .sun-bank {
+  min-width: 0;
+  width: 100%;
+  padding: 3px 8px;
+  border-radius: 11px;
+}
+
+.ult-btn {
+  position: relative;
+  overflow: hidden;
+  height: 30px;
+  width: 100%;
+  padding: 0 6px;
+  border-radius: 10px;
+  border: 2px solid #4a2335;
+  background: rgba(42, 20, 32, 0.88);
+  color: #ffeaf4;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 0 rgba(56, 18, 34, 0.8), var(--shadow-md);
+  transition: transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+.ult-fill {
+  position: absolute;
+  inset: 0;
+  width: 0%;
+  background: linear-gradient(90deg, #ff5e9c 0%, #ffb74d 100%);
+  transition: width 0.18s ease-out;
+  z-index: 0;
+}
+
+.ult-text {
+  position: relative;
+  z-index: 1;
+  text-shadow: 0 1px 3px rgba(42, 12, 24, 0.85);
+  white-space: nowrap;
+}
+
+.ult-btn.ready {
+  border-color: #fff3b0;
+  box-shadow: 0 0 14px rgba(255, 118, 178, 0.85), 0 4px 0 #7a1842;
+  animation: ultPulse 1.1s ease-in-out infinite;
+}
+
+.ult-btn.aiming {
+  border-color: #ffffff;
+  background: #d92662;
+  transform: scale(1.06);
+  box-shadow: 0 0 22px rgba(255, 92, 168, 1);
+}
+
+@keyframes ultPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+#game-stage.ult-active {
+  box-shadow: inset 0 0 0 5px rgba(255, 108, 174, 0.9), 0 0 36px rgba(255, 92, 168, 0.7);
+}
+
+.tool-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 58px;
+}
+
+.tool-row .tool-btn {
+  width: 100%;
+  height: 32px;
+  flex-direction: row;
+  gap: 3px;
+  border-radius: 10px;
+}
+
+.tool-row .tool-icon {
+  font-size: 14px;
+}
+
+.tool-row .tool-label {
+  font-size: 11px;
+}
+
+.tool-btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.move-tool.selected {
+  background: linear-gradient(180deg, #c9f3ff 0%, #6dd5fa 100%);
+  border-color: #0b5a7a;
+  color: #06394f;
+}
+
+/* Omikuji Shrine Boon Modal */
+.boon-modal {
+  width: min(640px, 95vw);
+  max-height: 92dvh;
+  overflow-y: auto;
+  background: linear-gradient(180deg, #fffdf8 0%, #f6e7cb 100%);
+  border: 4px solid var(--wood-dark);
+  border-radius: 24px;
+  padding: clamp(14px, 2.4vw, 24px) clamp(14px, 2.4vw, 24px);
+  text-align: center;
+  box-shadow: 0 9px 0 rgba(75, 45, 27, 0.9), var(--shadow-lg);
+}
+
+.boon-eyebrow {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #a62b22;
+  background: #fde5e2;
+  padding: 3px 12px;
+  border-radius: 999px;
+  margin-bottom: 6px;
+}
+
+.boon-modal h2 {
+  font-family: var(--font-display);
+  font-size: clamp(22px, 3vw, 32px);
+  color: var(--wood-dark);
+  margin-bottom: 12px;
+}
+
+.boon-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.boon-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 14px 10px;
+  background: linear-gradient(180deg, #ffffff 0%, #fff4dc 100%);
+  border: 3px solid #c99d62;
+  border-radius: 16px;
+  cursor: pointer;
+  color: var(--wood-dark);
+  box-shadow: 0 4px 0 rgba(124, 78, 32, 0.65);
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.boon-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--torii);
+  box-shadow: 0 0 0 2px #fff, 0 6px 0 var(--torii-dark);
+}
+
+.boon-tag {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #f8dfb5;
+  color: #6b3b09;
+}
+
+.boon-icon {
+  font-size: 30px;
+  line-height: 1;
+}
+
+.boon-card strong {
+  font-family: var(--font-display);
+  font-size: 16px;
+  line-height: 1.1;
+}
+
+.boon-card p {
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 700;
+  color: var(--ink-soft);
+  margin: 0;
+}
+
+@media (max-width: 960px), (max-height: 540px) {
+  .hud-top-left {
+    flex-direction: row;
+    align-items: center;
+    width: auto;
+    gap: 5px;
+  }
+
+  .hud-top-left .sun-bank {
+    width: auto;
+    min-width: 66px;
+    padding: 3px 9px 3px 7px;
+  }
+
+  .tool-row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+
+  .tool-row .tool-btn {
+    height: 30px;
+    padding: 0 2px;
+    gap: 2px;
+  }
+
+  .tool-label {
+    font-size: 9.5px;
+  }
+
+  .ult-btn {
+    width: auto;
+    height: 30px;
+    min-width: 72px;
+    padding: 0 8px;
+    font-size: 12px;
+    border-radius: 10px;
+  }
+
+  .boon-modal {
+    padding: 10px 14px;
+    border-width: 3px;
+  }
+
+  .boon-modal h2 {
+    font-size: 19px;
+    margin-bottom: 8px;
+  }
+
+  .boon-grid {
+    gap: 7px;
+  }
+
+  .boon-card {
+    padding: 8px 6px;
+    gap: 3px;
+    border-width: 2.5px;
+    border-radius: 12px;
+  }
+
+  .boon-icon {
+    font-size: 22px;
+  }
+
+  .boon-card strong {
+    font-size: 13px;
+  }
+
+  .boon-card p {
+    font-size: 10.5px;
+    line-height: 1.25;
+  }
+}
+
+@media (max-width: 480px) {
+  .boon-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .boon-card {
+    flex-direction: row;
+    text-align: left;
+    padding: 10px 12px;
+    gap: 10px;
+  }
+}

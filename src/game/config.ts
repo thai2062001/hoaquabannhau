@@ -1,4 +1,49 @@
-import { EnemyDef, EnemyId, LevelDef, PlantDef, PlantId, StageDef, StageId, WaveSpawn } from './types';
+import { BoonDef, EnemyDef, EnemyId, LevelDef, PlantDef, PlantId, StageDef, StageId, WaveSpawn } from './types';
+
+export const BOONS: BoonDef[] = [
+  {
+    id: 'ricochet',
+    icon: '🎯',
+    name: 'Đạn Nảy Liên Hoàn',
+    desc: 'Đạn bắn thẳng trúng địch sẽ nảy sang 1 Yokai ở làn kế bên (70% sát thương)!',
+    tag: 'COMBO',
+  },
+  {
+    id: 'crit',
+    icon: '⚡',
+    name: 'Kiếm Khí Chí Mạng',
+    desc: '+28% tỉ lệ bạo kích gây 1.85× sát thương kèm chớp vàng anime!',
+    tag: 'SÁT THƯƠNG',
+  },
+  {
+    id: 'haste',
+    icon: '🌪',
+    name: 'Thần Phong Tốc Chiến',
+    desc: 'Toàn bộ đội hình tăng +22% tốc độ đánh và tạo ánh nắng!',
+    tag: 'TỐC ĐỘ',
+  },
+  {
+    id: 'leech',
+    icon: '💖',
+    name: 'Hút Linh Lực',
+    desc: 'Hạ Yokai hồi 18 máu cho đồng đội yếu nhất & nạp thêm +8% Linh Lực!',
+    tag: 'SINH TỒN',
+  },
+  {
+    id: 'sakura_rain',
+    icon: '🌸',
+    name: 'Mưa Pháo Anh Đào',
+    desc: 'Mỗi 7 giây tự triệu hồi 2 quả pháo anh đào rơi từ trời nổ lan!',
+    tag: 'TRIỆU HỒI',
+  },
+  {
+    id: 'golden_sun',
+    icon: '☀',
+    name: 'Bội Thu Ánh Nắng',
+    desc: 'Nhận ngay +100 nắng và mỗi cầu nắng rơi được cộng thêm +15!',
+    tag: 'KINH TẾ',
+  },
+];
 
 export const WORLD_W = 1280;
 export const WORLD_H = 720;

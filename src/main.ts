@@ -3,17 +3,25 @@ import { ENEMIES, LEVELS, PLANT_ORDER, PLANTS, STAGE_ORDER, STAGES } from './gam
 import { GameEngine } from './game/GameEngine';
 import { HudSnapshot, PlantId, StageId } from './game/types';
 
+const gameStage = document.getElementById('game-stage')!;
 const canvasContainer = document.getElementById('canvas-container')!;
 const hud = document.getElementById('hud')!;
 const sunValue = document.getElementById('sun-value')!;
 const sunBank = document.querySelector('.sun-bank')!;
+const ultBtn = document.getElementById('ult-btn')!;
+const ultFill = document.getElementById('ult-fill')!;
+const ultText = document.getElementById('ult-text')!;
 const seedBar = document.getElementById('seed-bar')!;
 const selectorHeading = document.getElementById('selector-heading')!;
 const levelSelector = document.getElementById('level-selector')!;
 const stageSelector = document.getElementById('stage-selector')!;
 const levelPreview = document.getElementById('level-preview')!;
 const stageTag = document.getElementById('stage-tag')!;
+const moveBtn = document.getElementById('move-btn')!;
+const moveCd = document.getElementById('move-cd')!;
 const shovelBtn = document.getElementById('shovel-btn')!;
+const boonOverlay = document.getElementById('boon-overlay')!;
+const boonGrid = document.getElementById('boon-grid')!;
 const waveLabel = document.getElementById('wave-label')!;
 const waveProgress = document.getElementById('wave-progress')!;
 const rendererBadge = document.getElementById('renderer-badge')!;
@@ -235,6 +243,8 @@ function renderHud(snap: HudSnapshot): void {
   if (snap.mode === 'title') {
     hud.classList.add('hidden');
     plantTip.classList.add('hidden');
+    boonOverlay.classList.add('hidden');
+    gameStage.classList.remove('ult-active');
     titleOverlay.classList.remove('hidden');
     pauseOverlay.classList.add('hidden');
     endOverlay.classList.add('hidden');
@@ -244,8 +254,32 @@ function renderHud(snap: HudSnapshot): void {
   hud.classList.remove('hidden');
   titleOverlay.classList.add('hidden');
   pauseOverlay.classList.toggle('hidden', snap.mode !== 'paused');
-  if (snap.mode === 'playing' || snap.mode === 'paused') {
+  boonOverlay.classList.toggle('hidden', snap.mode !== 'boon');
+  if (snap.mode === 'playing' || snap.mode === 'paused' || snap.mode === 'boon') {
     endOverlay.classList.add('hidden');
+  }
+
+  // Render Omikuji Boon Draft cards when entering 'boon' mode
+  if (snap.mode === 'boon' && snap.boonChoices.length > 0 && boonGrid.dataset.rendered !== snap.boonChoices.map((b) => b.id).join(',')) {
+    boonGrid.dataset.rendered = snap.boonChoices.map((b) => b.id).join(',');
+    boonGrid.innerHTML = '';
+    for (const b of snap.boonChoices) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'boon-card';
+      card.id = `boon-${b.id}`;
+      card.innerHTML = `
+        <span class="boon-tag">${b.tag}</span>
+        <span class="boon-icon">${b.icon}</span>
+        <strong>${b.name}</strong>
+        <p>${b.desc}</p>
+      `;
+      card.addEventListener('click', () => {
+        boonGrid.dataset.rendered = '';
+        activeEngine?.chooseBoon(b.id);
+      });
+      boonGrid.appendChild(card);
+    }
   }
 
   if (snap.sun !== lastSun) {
@@ -258,6 +292,14 @@ function renderHud(snap: HudSnapshot): void {
     sunValue.textContent = String(snap.sun);
   }
 
+  // Anime Spirit Ultimate Gauge
+  ultFill.style.width = `${snap.spirit}%`;
+  const ultReady = snap.spirit >= 100;
+  ultBtn.classList.toggle('ready', ultReady && !snap.ultAiming);
+  ultBtn.classList.toggle('aiming', snap.ultAiming);
+  gameStage.classList.toggle('ult-active', snap.ultAiming);
+  ultText.textContent = snap.ultAiming ? '🌸 CHÉM!' : ultReady ? '⚡ BỘC PHÁT!' : `⚡ ${snap.spirit}%`;
+
   waveLabel.textContent =
     snap.variant === 'endless' ? `∞ Đợt ${snap.wave}` : `Đợt ${snap.wave} / ${snap.totalWaves}`;
   waveProgress.style.width = `${Math.round(snap.waveProgress * 100)}%`;
@@ -267,8 +309,17 @@ function renderHud(snap: HudSnapshot): void {
   bgmBtn.classList.toggle('active', snap.bgmEnabled && !snap.muted);
   muteBtn.textContent = snap.muted ? '🔇' : '🔊';
   shovelBtn.classList.toggle('selected', snap.shovelSelected);
+  moveBtn.classList.toggle('selected', snap.moveSelected);
+  moveBtn.classList.toggle('cooling', snap.moveCooldown > 0);
+  moveCd.style.transform = `scaleY(${Math.max(0, Math.min(1, snap.moveCooldown))})`;
 
-  if (snap.shovelSelected) {
+  if (snap.ultAiming) {
+    plantTip.textContent = '🌸 Vuốt ngang màn hình (hoặc bấm lại nút CHÉM) để tung Nhất Kiếm Anh Đào!';
+    plantTip.classList.remove('hidden');
+  } else if (snap.moveSelected) {
+    plantTip.textContent = '⇄ Chạm vào 1 chiến binh, rồi chạm ô trống để dời — hoặc chạm chiến binh cùng loại để GHÉP CẤP MIỄN PHÍ!';
+    plantTip.classList.remove('hidden');
+  } else if (snap.shovelSelected) {
     plantTip.textContent = '⛏ Chế độ nhổ cây — Nhấp vào cây muốn tháo bỏ';
     plantTip.classList.remove('hidden');
   } else if (snap.selectedPlant) {
@@ -279,7 +330,7 @@ function renderHud(snap: HudSnapshot): void {
     plantTip.classList.add('hidden');
   }
 
-  // Show only plants unlocked for the current level (PvZ progression!)
+  // Show only plants unlocked for the current level
   const unlockedSet = new Set(snap.availablePlants);
   for (const id of PLANT_ORDER) {
     const def = PLANTS[id];
@@ -295,6 +346,8 @@ function renderHud(snap: HudSnapshot): void {
     ref.cd.style.transform = `scaleY(${Math.max(0, Math.min(1, ratio))})`;
   }
 }
+
+let activeEngine: GameEngine | null = null;
 
 async function bootstrap(): Promise<void> {
   const engine = new GameEngine(canvasContainer, {
@@ -326,6 +379,7 @@ async function bootstrap(): Promise<void> {
       endOverlay.classList.remove('hidden');
     },
   });
+  activeEngine = engine;
 
   buildLevelSelector(engine);
   buildStageSelector(engine);
@@ -341,6 +395,8 @@ async function bootstrap(): Promise<void> {
   nextLevelBtn.addEventListener('click', () => engine.nextLevel());
   retryBtn.addEventListener('click', () => engine.startGame());
   menuEndBtn.addEventListener('click', () => engine.returnToTitle());
+  ultBtn.addEventListener('click', () => engine.triggerUltimate());
+  moveBtn.addEventListener('click', () => engine.toggleMove());
   shovelBtn.addEventListener('click', () => engine.toggleShovel());
   speedBtn.addEventListener('click', () => engine.toggleSpeed());
   bgmBtn.addEventListener('click', () => engine.toggleBgm());
@@ -367,7 +423,11 @@ async function bootstrap(): Promise<void> {
     const idx = Number(key) - 1;
     if (idx >= 0 && idx < PLANT_ORDER.length) {
       engine.selectPlant(PLANT_ORDER[idx]);
-    } else if (key === 'x') engine.toggleShovel();
+    } else if (key === ' ') {
+      e.preventDefault();
+      engine.triggerUltimate();
+    } else if (key === 'm') engine.toggleMove();
+    else if (key === 'x') engine.toggleShovel();
     else if (key === 'escape' || key === 'p') engine.togglePause();
   });
 

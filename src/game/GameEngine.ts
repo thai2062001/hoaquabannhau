@@ -8,6 +8,7 @@ import {
   Texture,
 } from 'pixi.js';
 import {
+  BOONS,
   COLS,
   ENEMIES,
   getCellCenter,
@@ -28,7 +29,20 @@ import {
   worldToCell,
 } from './config';
 import { sound } from './sound';
-import { EndStats, EnemyId, GameMode, HudSnapshot, PlantId, PlayVariant, StageId, WaveSpawn } from './types';
+import {
+  BoonDef,
+  BoonId,
+  EndStats,
+  EnemyId,
+  GameMode,
+  HudSnapshot,
+  PlantId,
+  PlayVariant,
+  StageId,
+  WaveSpawn,
+} from './types';
+
+type ElementKind = 'pea' | 'ice' | 'wasabi' | 'fire' | 'pierce' | 'blossom';
 
 interface PlantEntity {
   id: number;
@@ -71,6 +85,8 @@ interface EnemyEntity {
   hitTilt: number;
   slowTimer: number;
   slowFactor: number;
+  freezeTimer: number;
+  blossomTimer: number;
   hitFlash: number;
   attacking: boolean;
   walkPhase: number;
@@ -175,6 +191,8 @@ export class GameEngine {
   private atmosphereLayer = new Container();
 
   private hoverGfx = new Graphics();
+  private slashGfx = new Graphics();
+  private screenFlashGfx = new Graphics();
   private ghostSprite: Sprite | null = null;
   private bgSprite: Sprite | null = null;
   private beamGfx: Graphics | null = null;
@@ -195,6 +213,19 @@ export class GameEngine {
   private sunCollected = 0;
   private selectedPlant: PlantId | null = 'sun';
   private shovelSelected = false;
+  private moveSelected = false;
+  private moveSourceId: number | null = null;
+  private moveCooldown = 0;
+  private spirit = 35;
+  private ultAiming = false;
+  private ultDrawing = false;
+  private slashPoints: Array<{ x: number; y: number }> = [];
+  private slashFade = 0;
+  private screenFlashAlpha = 0;
+  private activeBoons: BoonId[] = [];
+  private boonChoices: BoonDef[] = [];
+  private sakuraRainTimer = 6.0;
+  private pendingWaveBanner = '';
   private cooldowns: Record<PlantId, number> = {
     sun: 0,
     pea: 0,
@@ -338,6 +369,7 @@ export class GameEngine {
 
     this.hostEl.appendChild(this.app.canvas);
     this.app.stage.addChild(this.rootContainer);
+    this.slashGfx.blendMode = 'add';
     this.rootContainer.addChild(
       this.bgLayer,
       this.gridLayer,
@@ -346,6 +378,8 @@ export class GameEngine {
       this.fxLayer,
       this.sunLayer,
       this.atmosphereLayer,
+      this.slashGfx,
+      this.screenFlashGfx,
     );
     this.entityLayer.sortableChildren = true;
 
@@ -585,6 +619,16 @@ export class GameEngine {
 
     canvas.addEventListener('pointermove', (e) => {
       const pt = toWorld(e.clientX, e.clientY);
+
+      if (this.mode === 'playing' && this.ultAiming && this.ultDrawing) {
+        const last = this.slashPoints[this.slashPoints.length - 1];
+        if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) > 14) {
+          this.slashPoints.push(pt);
+          this.redrawLiveSlash();
+        }
+        return;
+      }
+
       this.hoverCell = worldToCell(pt.x, pt.y);
       this.updateHoverVisual();
 
@@ -602,7 +646,18 @@ export class GameEngine {
       }
     });
 
+    canvas.addEventListener('pointerup', () => {
+      if (this.mode === 'playing' && this.ultAiming && this.ultDrawing) {
+        this.ultDrawing = false;
+        this.executeSakuraSlash();
+      }
+    });
+
     canvas.addEventListener('pointerleave', () => {
+      if (this.mode === 'playing' && this.ultAiming && this.ultDrawing) {
+        this.ultDrawing = false;
+        this.executeSakuraSlash();
+      }
       this.hoverCell = null;
       this.updateHoverVisual();
     });
@@ -611,6 +666,14 @@ export class GameEngine {
       sound.unlock();
       if (this.mode !== 'playing') return;
       const pt = toWorld(e.clientX, e.clientY);
+
+      // Anime Ultimate: start drawing Sakura Katana Slash!
+      if (this.ultAiming) {
+        this.ultDrawing = true;
+        this.slashPoints = [pt];
+        this.redrawLiveSlash();
+        return;
+      }
 
       // Generous touch magnet radius for collecting sun orbs on mobile
       for (let i = this.sunOrbs.length - 1; i >= 0; i--) {
@@ -632,8 +695,22 @@ export class GameEngine {
         return;
       }
 
+      if (this.moveSelected) {
+        this.handleMoveOrSwap(cell.row, cell.col);
+        return;
+      }
+
       if (this.selectedPlant) {
         this.tryPlaceOrMergePlant(this.selectedPlant, cell.row, cell.col);
+      } else {
+        // Clicking a placed unit when no shop card is selected lets you pick it up to move/swap!
+        const clicked = this.plants.find((p) => p.row === cell.row && p.col === cell.col);
+        if (clicked && this.moveCooldown <= 0) {
+          this.moveSelected = true;
+          this.moveSourceId = clicked.id;
+          this.updateHoverVisual();
+          this.emitHud();
+        }
       }
     });
   }
@@ -679,6 +756,21 @@ export class GameEngine {
     this.speed = 1;
     this.selectedPlant = this.getAvailablePlants()[0] ?? 'sun';
     this.shovelSelected = false;
+    this.moveSelected = false;
+    this.moveSourceId = null;
+    this.moveCooldown = 0;
+    this.spirit = 40;
+    this.ultAiming = false;
+    this.ultDrawing = false;
+    this.slashPoints = [];
+    this.slashFade = 0;
+    this.screenFlashAlpha = 0;
+    this.slashGfx.clear();
+    this.screenFlashGfx.clear();
+    this.activeBoons = [];
+    this.boonChoices = [];
+    this.sakuraRainTimer = 6.5;
+    this.pendingWaveBanner = '';
     PLANT_ORDER.forEach((id) => {
       this.cooldowns[id] = 0;
     });
@@ -702,6 +794,9 @@ export class GameEngine {
 
   public returnToTitle(): void {
     sound.stopBgm();
+    this.ultAiming = false;
+    this.slashGfx.clear();
+    this.screenFlashGfx.clear();
     this.clearEntities();
     this.mode = 'title';
     this.emitHud();
@@ -742,6 +837,9 @@ export class GameEngine {
     if (!this.getAvailablePlants().includes(id)) return;
     sound.unlock();
     this.shovelSelected = false;
+    this.moveSelected = false;
+    this.moveSourceId = null;
+    this.ultAiming = false;
     this.selectedPlant = this.selectedPlant === id ? null : id;
     this.updateHoverVisual();
     this.emitHud();
@@ -749,10 +847,251 @@ export class GameEngine {
 
   public toggleShovel(): void {
     sound.unlock();
+    this.moveSelected = false;
+    this.moveSourceId = null;
+    this.ultAiming = false;
     this.shovelSelected = !this.shovelSelected;
     if (this.shovelSelected) this.selectedPlant = null;
     this.updateHoverVisual();
     this.emitHud();
+  }
+
+  public toggleMove(): void {
+    sound.unlock();
+    if (this.moveCooldown > 0 && !this.moveSelected) return;
+    this.shovelSelected = false;
+    this.ultAiming = false;
+    this.moveSelected = !this.moveSelected;
+    this.moveSourceId = null;
+    if (this.moveSelected) this.selectedPlant = null;
+    this.updateHoverVisual();
+    this.emitHud();
+  }
+
+  public triggerUltimate(): void {
+    sound.unlock();
+    if (this.mode !== 'playing' || this.spirit < 100) return;
+    if (this.ultAiming) {
+      // Second tap on Ultimate button triggers instant auto-slash across the battlefield!
+      this.slashPoints = [
+        { x: 260, y: 580 },
+        { x: 640, y: 410 },
+        { x: 1040, y: 240 },
+      ];
+      this.executeSakuraSlash();
+      return;
+    }
+    this.ultAiming = true;
+    this.ultDrawing = false;
+    this.slashPoints = [];
+    this.shovelSelected = false;
+    this.moveSelected = false;
+    this.moveSourceId = null;
+    this.callbacks.onBanner('⚡ VUỐT TAY CHÉM NHẤT KIẾM ANH ĐÀO!', 2600);
+    this.emitHud();
+  }
+
+  public chooseBoon(id: BoonId): void {
+    if (this.mode !== 'boon') return;
+    this.activeBoons.push(id);
+    sound.playBoonPick();
+    if (id === 'golden_sun') {
+      this.sun += 100;
+      this.sunCollected += 100;
+      this.spawnFloatingText(WORLD_W * 0.5, WORLD_H * 0.42, '+100 ☀', 0xffe066);
+    }
+    this.boonChoices = [];
+    this.mode = 'playing';
+    if (this.pendingWaveBanner) {
+      sound.playWaveHorn();
+      this.callbacks.onBanner(this.pendingWaveBanner, 2400);
+      this.pendingWaveBanner = '';
+    }
+    this.emitHud();
+  }
+
+  private countBoon(id: BoonId): number {
+    let n = 0;
+    for (const b of this.activeBoons) if (b === id) n++;
+    return n;
+  }
+
+  private gainSpirit(amount: number): void {
+    if (this.spirit >= 100) return;
+    this.spirit = Math.min(100, this.spirit + amount);
+  }
+
+  private openBoonDraft(nextBanner: string): void {
+    const pool = [...BOONS].sort(() => Math.random() - 0.5);
+    this.boonChoices = pool.slice(0, 3);
+    this.pendingWaveBanner = nextBanner;
+    this.mode = 'boon';
+    sound.playBoonPick();
+    this.emitHud();
+  }
+
+  private handleMoveOrSwap(row: number, col: number): void {
+    if (this.moveCooldown > 0) return;
+    const target = this.plants.find((p) => p.row === row && p.col === col);
+
+    if (this.moveSourceId === null) {
+      if (!target) return;
+      this.moveSourceId = target.id;
+      sound.playSwap();
+      const pos = getCellCenter(row, col);
+      this.spawnRing(pos.x, pos.y - 16, 0x70e4ff, 16, 2.1, 0.25);
+      this.updateHoverVisual();
+      this.emitHud();
+      return;
+    }
+
+    const source = this.plants.find((p) => p.id === this.moveSourceId);
+    if (!source) {
+      this.moveSourceId = null;
+      this.emitHud();
+      return;
+    }
+
+    if (source.row === row && source.col === col) {
+      this.moveSourceId = null;
+      this.updateHoverVisual();
+      this.emitHud();
+      return;
+    }
+
+    // Direct Board Merge! Dragging/tapping onto identical hero upgrades it for FREE!
+    if (target && target.type === source.type && target.level < MAX_PLANT_LEVEL && !PLANTS[target.type].isExplosive) {
+      const def = PLANTS[target.type];
+      target.level = Math.min(MAX_PLANT_LEVEL, target.level + 1);
+      target.maxHp = Math.round(def.hp * (1 + (target.level - 1) * 0.5));
+      target.hp = target.maxHp;
+      target.lastDrawnHp = -1;
+      target.recoil = 0.45;
+      target.starText.text = target.level === 2 ? '★' : '★★';
+
+      // Remove consumed source unit
+      this.entityLayer.removeChild(source.container);
+      source.container.destroy({ children: true });
+      const sIdx = this.plants.indexOf(source);
+      if (sIdx !== -1) this.plants.splice(sIdx, 1);
+
+      const pos = getCellCenter(row, col);
+      sound.playMerge();
+      this.spawnRing(pos.x, pos.y - 18, 0xffd54f, 18, 3.4, 0.36);
+      this.spawnBurst(pos.x, pos.y - 24, 0xffe57f, 18, 210);
+      this.spawnFloatingText(pos.x, pos.y - 78, `GHÉP CẤP ${target.level} ${target.starText.text}`, 0xffe066);
+    } else if (target) {
+      // Tactical Swap between two different units!
+      const oldR = source.row;
+      const oldC = source.col;
+      this.relocatePlant(source, row, col);
+      this.relocatePlant(target, oldR, oldC);
+      sound.playSwap();
+    } else {
+      // Tactical Dash Move to empty tile!
+      this.relocatePlant(source, row, col);
+      sound.playSwap();
+    }
+
+    this.moveCooldown = 3.2;
+    this.moveSourceId = null;
+    this.moveSelected = false;
+    this.updateHoverVisual();
+    this.emitHud();
+  }
+
+  private relocatePlant(p: PlantEntity, newRow: number, newCol: number): void {
+    p.row = newRow;
+    p.col = newCol;
+    const pos = getCellCenter(newRow, newCol);
+    const sc = rowScale(newRow);
+    p.container.position.set(pos.x, pos.y + 8);
+    p.container.zIndex = pos.y + 4;
+    p.hpBar.position.set(0, -106 * sc);
+    p.starText.position.set(0, -92 * sc);
+    p.recoil = 0.3;
+    this.spawnRing(pos.x, pos.y - 10, 0x80f0ff, 14, 2.2, 0.26);
+    this.spawnBurst(pos.x, pos.y - 14, 0xb8f6ff, 8, 120);
+  }
+
+  private redrawLiveSlash(): void {
+    this.slashGfx.clear();
+    if (this.slashPoints.length < 2) return;
+    // Outer sakura glow
+    this.slashGfx.moveTo(this.slashPoints[0].x, this.slashPoints[0].y);
+    for (let i = 1; i < this.slashPoints.length; i++) {
+      this.slashGfx.lineTo(this.slashPoints[i].x, this.slashPoints[i].y);
+    }
+    this.slashGfx.stroke({ color: 0xff5ca8, width: 22, alpha: 0.65, cap: 'round', join: 'round' });
+    // White-hot katana core
+    this.slashGfx.moveTo(this.slashPoints[0].x, this.slashPoints[0].y);
+    for (let i = 1; i < this.slashPoints.length; i++) {
+      this.slashGfx.lineTo(this.slashPoints[i].x, this.slashPoints[i].y);
+    }
+    this.slashGfx.stroke({ color: 0xffffff, width: 7, alpha: 0.98, cap: 'round', join: 'round' });
+  }
+
+  private executeSakuraSlash(): void {
+    if (this.slashPoints.length < 2) {
+      // Single tap creates a wide horizontal katana slash across that Y coordinate!
+      const p = this.slashPoints[0] ?? { x: WORLD_W * 0.5, y: WORLD_H * 0.52 };
+      this.slashPoints = [
+        { x: Math.max(180, p.x - 360), y: p.y + 65 },
+        { x: Math.min(WORLD_W - 100, p.x + 360), y: p.y - 65 },
+      ];
+    }
+
+    this.redrawLiveSlash();
+    this.ultAiming = false;
+    this.ultDrawing = false;
+    this.spirit = 0;
+    this.slashFade = 0.62;
+    this.screenFlashAlpha = 0.55;
+    this.screenShake = 22;
+    this.hitstopTimer = 0.06;
+    sound.playKatanaSlash();
+
+    // Burst sakura petals along the slash stroke
+    for (let i = 0; i < this.slashPoints.length; i += Math.max(1, Math.floor(this.slashPoints.length / 8))) {
+      const pt = this.slashPoints[i];
+      this.spawnBurst(pt.x, pt.y, 0xff85c0, 6, 220);
+      this.spawnRing(pt.x, pt.y, 0xffe4f0, 12, 3.0, 0.34);
+    }
+
+    // Slice every Yokai near any segment of the katana path!
+    let hitCount = 0;
+    for (const e of this.enemies) {
+      const epos = gridToWorld(e.row + 0.48, e.colF);
+      const ex = epos.x;
+      const ey = epos.y - 34;
+      let minDist = Infinity;
+      for (let i = 1; i < this.slashPoints.length; i++) {
+        const a = this.slashPoints[i - 1];
+        const b = this.slashPoints[i];
+        const d = this.distToSegment(ex, ey, a.x, a.y, b.x, b.y);
+        if (d < minDist) minDist = d;
+      }
+      if (minDist <= 145) {
+        hitCount++;
+        this.damageEnemy(e, 340, 'fire', 0.72);
+        this.spawnFloatingText(ex, ey - 45, '-340 🌸', 0xff70b8);
+      }
+    }
+
+    this.callbacks.onBanner(
+      hitCount > 0 ? `🌸 NHẤT KIẾM ANH ĐÀO! (Trúng ${hitCount} Yokai)` : '🌸 NHẤT KIẾM ANH ĐÀO!',
+      1600,
+    );
+    this.emitHud();
+  }
+
+  private distToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
   }
 
   private clearEntities(): void {
@@ -807,7 +1146,22 @@ export class GameEngine {
     if (!this.ghostSprite) return;
     this.ghostSprite.visible = false;
 
-    if (this.mode !== 'playing' || !this.hoverCell) return;
+    if (this.mode !== 'playing') return;
+
+    // Highlight currently picked-up unit in Move/Swap mode
+    if (this.moveSelected && this.moveSourceId !== null) {
+      const src = this.plants.find((p) => p.id === this.moveSourceId);
+      if (src) {
+        const spoly = getCellPolygon(src.row, src.col);
+        this.hoverGfx.moveTo(spoly[0].x, spoly[0].y);
+        for (let i = 1; i < spoly.length; i++) this.hoverGfx.lineTo(spoly[i].x, spoly[i].y);
+        this.hoverGfx.closePath();
+        this.hoverGfx.fill({ color: 0x45d2ff, alpha: 0.36 });
+        this.hoverGfx.stroke({ color: 0xffffff, alpha: 0.95, width: 3 });
+      }
+    }
+
+    if (!this.hoverCell) return;
     const { row, col } = this.hoverCell;
     const poly = getCellPolygon(row, col);
     const existing = this.plants.find((p) => p.row === row && p.col === col);
@@ -819,6 +1173,15 @@ export class GameEngine {
     if (this.shovelSelected) {
       this.hoverGfx.fill({ color: existing ? 0xff4c4c : 0xffffff, alpha: existing ? 0.34 : 0.12 });
       this.hoverGfx.stroke({ color: existing ? 0xff2b2b : 0xffffff, alpha: 0.78, width: 2.5 });
+      return;
+    }
+
+    if (this.moveSelected) {
+      const src = this.moveSourceId !== null ? this.plants.find((p) => p.id === this.moveSourceId) : null;
+      const isBoardMerge = !!src && !!existing && existing.id !== src.id && existing.type === src.type && existing.level < MAX_PLANT_LEVEL;
+      const color = isBoardMerge ? 0xffd54f : 0x56d8ff;
+      this.hoverGfx.fill({ color, alpha: this.moveSourceId !== null || existing ? 0.34 : 0.12 });
+      this.hoverGfx.stroke({ color: 0xffffff, alpha: 0.85, width: 2.5 });
       return;
     }
 
@@ -1025,6 +1388,8 @@ export class GameEngine {
       hitTilt: 0,
       slowTimer: 0,
       slowFactor: 1,
+      freezeTimer: 0,
+      blossomTimer: 0,
       hitFlash: 0,
       attacking: false,
       walkPhase: Math.random() * Math.PI * 2,
@@ -1077,11 +1442,14 @@ export class GameEngine {
     orb.collectProgress = 0;
     orb.startX = orb.x;
     orb.startY = orb.y;
-    this.sun += orb.value;
-    this.sunCollected += orb.value;
+    const bonus = this.countBoon('golden_sun') * 15;
+    const total = orb.value + bonus;
+    this.sun += total;
+    this.sunCollected += total;
+    this.gainSpirit(3);
     sound.playSun();
     this.spawnRing(orb.x, orb.y, 0xffe87d, 14, 2.2, 0.28);
-    this.spawnFloatingText(orb.x, orb.y - 12, `+${orb.value}`, 0xffd84d);
+    this.spawnFloatingText(orb.x, orb.y - 12, `+${total}`, 0xffd84d);
     this.emitHud();
   }
 
@@ -1118,7 +1486,7 @@ export class GameEngine {
 
     for (const e of this.enemies) {
       if (e.row === plant.row && e.colF >= plant.col - 0.1 && e.colF <= plant.col + range + 0.45) {
-        this.damageEnemy(e, dmg, false, def.knockback ?? 0.24);
+        this.damageEnemy(e, dmg, 'pierce', def.knockback ?? 0.24);
         const ep = gridToWorld(e.row + 0.4, e.colF);
         this.spawnBurst(ep.x, ep.y - 34, 0xb9ff7a, 7, 150);
       }
@@ -1289,7 +1657,7 @@ export class GameEngine {
 
     for (const enemy of this.enemies) {
       if (Math.abs(enemy.row - plant.row) <= 1 && Math.abs(enemy.colF - (plant.col + 0.5)) <= 1.95) {
-        this.damageEnemy(enemy, def.damage ?? 500, false, 0.65);
+        this.damageEnemy(enemy, def.damage ?? 500, 'fire', 0.65);
         const epos = gridToWorld(enemy.row + 0.4, enemy.colF);
         this.spawnFloatingText(epos.x, epos.y - 68, `-${def.damage}`, 0xff7043);
       }
@@ -1298,21 +1666,86 @@ export class GameEngine {
     const idx = this.plants.indexOf(plant);
     if (idx !== -1) {
       this.entityLayer.removeChild(plant.container);
+      plant.container.destroy({ children: true });
       this.plants.splice(idx, 1);
     }
   }
 
-  private damageEnemy(enemy: EnemyEntity, dmg: number, isIce: boolean, knockbackImpulse: number): void {
+  private damageEnemy(enemy: EnemyEntity, baseDmg: number, element: ElementKind, knockbackImpulse: number): void {
     const def = ENEMIES[enemy.type];
+    let dmg = baseDmg;
+
+    // Crit Boon check
+    const critStacks = this.countBoon('crit');
+    const isCrit = critStacks > 0 && Math.random() < Math.min(0.65, critStacks * 0.28);
+    if (isCrit) {
+      dmg = Math.round(dmg * 1.85);
+      const ep = gridToWorld(enemy.row + 0.42, enemy.colF);
+      this.spawnFloatingText(ep.x, ep.y - 76, `⚡-${dmg}!`, 0xffe84d);
+      this.spawnBurst(ep.x, ep.y - 34, 0xffe84d, 5, 160);
+    }
+
+    const ep = gridToWorld(enemy.row + 0.48, enemy.colF);
+
+    // ===== ELEMENTAL REACTIONS (Anime Combo System!) =====
+    if (element === 'fire' && enemy.slowTimer > 0) {
+      // Băng + Lửa => TAN CHẢY! (MELT: 2.2x total damage + steam explosion)
+      const bonus = Math.round(dmg * 1.2);
+      dmg += bonus;
+      enemy.slowTimer = 0;
+      enemy.slowFactor = 1;
+      sound.playReaction('melt');
+      this.gainSpirit(14);
+      this.screenShake = Math.max(this.screenShake, 8);
+      this.spawnRing(ep.x, ep.y - 30, 0xff9e40, 18, 4.2, 0.36);
+      this.spawnBurst(ep.x, ep.y - 32, 0xfff3e0, 14, 210);
+      this.spawnFloatingText(ep.x, ep.y - 96, `🔥 TAN CHẢY! -${dmg}`, 0xff914d);
+    } else if (element === 'pierce' && enemy.slowTimer > 0) {
+      // Băng + Đâm => VỠ BĂNG! (SHATTER: freeze solid + ice splash to adjacent lanes)
+      enemy.slowTimer = 0;
+      enemy.freezeTimer = Math.max(enemy.freezeTimer, 1.65);
+      dmg = Math.round(dmg * 1.45);
+      sound.playReaction('shatter');
+      this.gainSpirit(14);
+      this.spawnRing(ep.x, ep.y - 30, 0x70ecff, 16, 4.0, 0.34);
+      this.spawnBurst(ep.x, ep.y - 32, 0x9ef6ff, 14, 230);
+      this.spawnFloatingText(ep.x, ep.y - 96, '❄️ VỠ BĂNG!', 0x7beeff);
+      for (const other of this.enemies) {
+        if (other !== enemy && Math.abs(other.row - enemy.row) <= 1 && Math.abs(other.colF - enemy.colF) <= 1.4) {
+          other.hp -= 45;
+          other.hitFlash = 0.1;
+          other.slowTimer = Math.max(other.slowTimer, 2.2);
+          other.slowFactor = 0.5;
+        }
+      }
+    } else if ((element === 'pea' || element === 'wasabi') && enemy.blossomTimer > 0) {
+      // Anh Đào + Matcha/Wasabi => BÃO PHẤN HOA! (VORTEX: pull back & AoE sakura burst)
+      enemy.blossomTimer = 0;
+      sound.playReaction('vortex');
+      this.gainSpirit(14);
+      this.spawnRing(ep.x, ep.y - 30, 0xff80c0, 20, 4.5, 0.38);
+      this.spawnBurst(ep.x, ep.y - 32, 0xffb7d9, 16, 200);
+      this.spawnFloatingText(ep.x, ep.y - 96, '🌸 BÃO PHẤN HOA!', 0xff85c0);
+      for (const other of this.enemies) {
+        if (Math.abs(other.row - enemy.row) <= 1 && Math.abs(other.colF - enemy.colF) <= 1.65) {
+          other.hp -= 55;
+          other.hitFlash = 0.1;
+          other.knockbackVel = Math.max(other.knockbackVel, 2.4 * (1 - ENEMIES[other.type].knockbackResist));
+        }
+      }
+    }
+
     enemy.hp -= dmg;
     enemy.hitFlash = 0.11;
     const effectiveImpulse = knockbackImpulse * (1 - def.knockbackResist);
     enemy.knockbackVel = Math.max(enemy.knockbackVel, effectiveImpulse * 5.2);
     enemy.hitTilt = 0.18 * (1 - def.knockbackResist * 0.5);
 
-    if (isIce) {
+    if (element === 'ice') {
       enemy.slowTimer = Math.max(enemy.slowTimer, PLANTS.ice.slowDuration ?? 3.6);
       enemy.slowFactor = PLANTS.ice.slowFactor ?? 0.45;
+    } else if (element === 'blossom') {
+      enemy.blossomTimer = Math.max(enemy.blossomTimer, 5.0);
     }
   }
 
@@ -1387,6 +1820,24 @@ export class GameEngine {
     this.elapsed += rawDt;
     this.updateAtmosphere(rawDt);
 
+    // Fade Katana Slash ribbon and Screen Flash even during hitstop
+    if (this.slashFade > 0) {
+      this.slashFade = Math.max(0, this.slashFade - rawDt);
+      this.slashGfx.alpha = this.slashFade / 0.62;
+      if (this.slashFade <= 0) {
+        this.slashGfx.clear();
+        this.slashGfx.alpha = 1;
+      }
+    }
+    if (this.screenFlashAlpha > 0) {
+      this.screenFlashAlpha = Math.max(0, this.screenFlashAlpha - rawDt * 2.1);
+      this.screenFlashGfx.clear();
+      if (this.screenFlashAlpha > 0.01) {
+        this.screenFlashGfx.rect(0, 0, WORLD_W, WORLD_H);
+        this.screenFlashGfx.fill({ color: 0xffe4f2, alpha: this.screenFlashAlpha });
+      }
+    }
+
     if (this.mode !== 'playing') return;
 
     if (this.hitstopTimer > 0) {
@@ -1394,7 +1845,8 @@ export class GameEngine {
       return;
     }
 
-    const dt = rawDt * this.speed;
+    // Dramatic Anime Bullet-Time (0.18x slow-motion) while aiming Sakura Slash!
+    const dt = rawDt * this.speed * (this.ultAiming ? 0.18 : 1);
 
     if (this.screenShake > 0) {
       this.screenShake = Math.max(0, this.screenShake - rawDt * 48);
@@ -1406,9 +1858,33 @@ export class GameEngine {
       this.rootContainer.position.set(0, 0);
     }
 
+    if (this.moveCooldown > 0) {
+      this.moveCooldown = Math.max(0, this.moveCooldown - dt);
+    }
+
     for (const id of PLANT_ORDER) {
       if (this.cooldowns[id] > 0) {
         this.cooldowns[id] = Math.max(0, this.cooldowns[id] - dt);
+      }
+    }
+
+    // Sakura Rain Boon: periodically rain pink blossom bombs from the sky onto enemies!
+    const rainStacks = this.countBoon('sakura_rain');
+    if (rainStacks > 0 && this.enemies.length > 0) {
+      this.sakuraRainTimer -= dt;
+      if (this.sakuraRainTimer <= 0) {
+        this.sakuraRainTimer = Math.max(3.5, 7.2 - (rainStacks - 1) * 1.4);
+        const count = Math.min(this.enemies.length, 1 + rainStacks);
+        for (let k = 0; k < count; k++) {
+          const target = this.enemies[Math.floor(Math.random() * this.enemies.length)];
+          if (!target) continue;
+          const pos = gridToWorld(target.row + 0.45, target.colF);
+          this.spawnRing(pos.x, pos.y - 12, 0xff85c0, 16, 3.6, 0.34);
+          this.spawnBurst(pos.x, pos.y - 24, 0xffb3d9, 14, 210);
+          sound.playHit('mortar');
+          this.damageEnemy(target, 75, 'blossom', 0.25);
+          this.spawnFloatingText(pos.x, pos.y - 66, '-75 🌸', 0xff85c0);
+        }
       }
     }
 
@@ -1517,14 +1993,14 @@ export class GameEngine {
       } else {
         this.waveIndex++;
         this.spawnedInWave = 0;
-        this.waveCooldownTimer = 4.6;
+        this.waveCooldownTimer = 3.2;
         if (this.variant === 'endless' || this.waveIndex < waves.length) {
-          sound.playWaveHorn();
           const label = isEndlessExtra
             ? `∞ Đợt ${this.waveIndex + 1}: Địch mạnh hơn!`
             : (waves[this.waveIndex]?.label ?? `Đợt ${this.waveIndex + 1}!`);
-          this.callbacks.onBanner(label, 2400);
           this.waveSpawnTimer = 1.4;
+          // Roguelike Omikuji Boon Draft between waves!
+          this.openBoonDraft(label);
         }
       }
     }
@@ -1541,7 +2017,8 @@ export class GameEngine {
       if (p.hasteTimer > 0) p.hasteTimer -= dt;
       if (p.stunTimer > 0) p.stunTimer -= dt;
 
-      const rateMult = (1 + (p.level - 1) * 0.18) * (p.hasteTimer > 0 ? 1.35 : 1);
+      const hasteBoon = 1 + this.countBoon('haste') * 0.22;
+      const rateMult = (1 + (p.level - 1) * 0.18) * (p.hasteTimer > 0 ? 1.35 : 1) * hasteBoon;
 
       p.bobPhase += dt * (p.hasteTimer > 0 ? 5.6 : 4.0);
       p.recoil = Math.max(0, p.recoil - dt * 1.9);
@@ -1689,7 +2166,7 @@ export class GameEngine {
 
           for (const e of this.enemies) {
             if (e.row === pr.row && Math.abs(e.colF - pr.colF) <= pr.splashRadius) {
-              this.damageEnemy(e, pr.damage, false, pr.knockback);
+              this.damageEnemy(e, pr.damage, 'blossom', pr.knockback);
               const ep = gridToWorld(e.row + 0.4, e.colF);
               this.spawnFloatingText(ep.x, ep.y - 62, `-${pr.damage}`, 0xff80ab);
             }
@@ -1735,7 +2212,8 @@ export class GameEngine {
       let hit = false;
       for (const e of this.enemies) {
         if (e.row === pr.row && Math.abs(e.colF - pr.colF) < 0.48) {
-          this.damageEnemy(e, pr.damage, pr.isIce, pr.knockback);
+          const elem: ElementKind = pr.isIce ? 'ice' : pr.kind === 'wasabi' ? 'wasabi' : 'pea';
+          this.damageEnemy(e, pr.damage, elem, pr.knockback);
           const edef = ENEMIES[e.type];
           sound.playHit(pr.isIce ? 'ice' : edef.isArmored ? 'armor' : 'normal');
           this.spawnRing(
@@ -1753,6 +2231,36 @@ export class GameEngine {
             8,
             130,
           );
+
+          // Ricochet Boon: bounce shot to a nearby Yokai in an adjacent lane!
+          const ricochetStacks = this.countBoon('ricochet');
+          if (ricochetStacks > 0) {
+            const adj = this.enemies.find(
+              (o) => o !== e && o.hp > 0 && Math.abs(o.row - e.row) <= 1 && Math.abs(o.colF - e.colF) <= 2.6,
+            );
+            if (adj) {
+              const bDmg = Math.round(pr.damage * Math.min(1.0, 0.7 + (ricochetStacks - 1) * 0.25));
+              this.damageEnemy(adj, bDmg, elem, pr.knockback * 0.6);
+              const ap = gridToWorld(adj.row + 0.42, adj.colF);
+              const beam = new Graphics();
+              beam.moveTo(pr.sprite.x, pr.sprite.y).lineTo(ap.x, ap.y - 36);
+              beam.stroke({ color: pr.isIce ? 0x7beeff : 0xfff078, width: 4, alpha: 0.9 });
+              this.fxLayer.addChild(beam);
+              this.particles.push({
+                x: 0,
+                y: 0,
+                vx: 0,
+                vy: 0,
+                gravity: 0,
+                life: 0.16,
+                maxLife: 0.16,
+                scale: 1,
+                isRing: false,
+                gfx: beam,
+              });
+            }
+          }
+
           hit = true;
           break;
         }
@@ -1777,6 +2285,14 @@ export class GameEngine {
         const pos = gridToWorld(e.row + 0.56, e.colF);
         this.kills++;
         this.score += def.score;
+        const leechStacks = this.countBoon('leech');
+        this.gainSpirit(10 + leechStacks * 8);
+        if (leechStacks > 0 && this.plants.length > 0) {
+          const lowest = [...this.plants].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+          if (lowest && lowest.hp < lowest.maxHp) {
+            lowest.hp = Math.min(lowest.maxHp, lowest.hp + 18 * leechStacks);
+          }
+        }
         sound.playKill();
         const burstColor =
           e.type === 'slime' ? 0xb388ff : e.type === 'kappa' ? 0x66e07a : e.type === 'ghost' ? 0xe091ff : e.type === 'boss' ? 0xff7043 : 0x90a4ae;
@@ -1797,9 +2313,11 @@ export class GameEngine {
       } else {
         e.slowFactor = 1;
       }
+      if (e.freezeTimer > 0) e.freezeTimer -= dt;
+      if (e.blossomTimer > 0) e.blossomTimer -= dt;
 
-      // Boss periodic ground slam skill
-      if (def.isBoss && e.colF < COLS - 0.5) {
+      // Boss periodic ground slam skill (cannot slam while frozen!)
+      if (def.isBoss && e.freezeTimer <= 0 && e.colF < COLS - 0.5) {
         e.slamTimer -= dt;
         if (e.slamTimer <= 0) {
           e.slamTimer = 8.5;
@@ -1815,19 +2333,23 @@ export class GameEngine {
       }
       e.hitTilt *= Math.exp(-10 * dt);
 
+      const moveFactor = e.freezeTimer > 0 ? 0 : e.slowFactor;
+
       const blocker = this.plants.find(
         (p) => p.row === e.row && e.colF - (p.col + 0.55) < 0.42 && e.colF > p.col - 0.15,
       );
       if (blocker) {
         e.attacking = true;
-        blocker.hp -= e.damage * e.slowFactor * dt;
-        blocker.hitFlash = 0.08;
-        e.walkPhase += dt * 11;
-        e.sprite.rotation = Math.sin(e.walkPhase) * 0.12 - 0.08 + e.hitTilt;
+        if (moveFactor > 0) {
+          blocker.hp -= e.damage * moveFactor * dt;
+          blocker.hitFlash = 0.08;
+          e.walkPhase += dt * 11 * moveFactor;
+          e.sprite.rotation = Math.sin(e.walkPhase) * 0.12 - 0.08 + e.hitTilt;
+        }
       } else {
         e.attacking = false;
-        e.colF -= e.speed * e.slowFactor * dt;
-        e.walkPhase += dt * (e.type === 'kappa' ? 10 : 6.5) * e.slowFactor;
+        e.colF -= e.speed * moveFactor * dt;
+        e.walkPhase += dt * (e.type === 'kappa' ? 10 : 6.5) * moveFactor;
         e.sprite.rotation = Math.sin(e.walkPhase) * 0.075 + e.hitTilt;
       }
 
@@ -1844,7 +2366,14 @@ export class GameEngine {
         e.sprite.alpha = 0.68;
       } else {
         e.sprite.alpha = 1;
-        e.sprite.tint = e.slowTimer > 0 ? 0x8ae8ff : 0xffffff;
+        e.sprite.tint =
+          e.freezeTimer > 0
+            ? 0x54d8ff
+            : e.slowTimer > 0
+              ? 0x8ae8ff
+              : e.blossomTimer > 0
+                ? 0xffb3dc
+                : 0xffffff;
       }
 
       const roundedHp = Math.round(e.hp) + (e.slowTimer > 0 ? 100000 : 0);
@@ -2039,6 +2568,12 @@ export class GameEngine {
       waveProgress: progress,
       selectedPlant: this.selectedPlant,
       shovelSelected: this.shovelSelected,
+      moveSelected: this.moveSelected,
+      moveCooldown: Math.min(1, this.moveCooldown / 3.2),
+      spirit: Math.round(this.spirit),
+      ultAiming: this.ultAiming,
+      activeBoons: [...this.activeBoons],
+      boonChoices: this.boonChoices,
       speed: this.speed,
       muted: sound.muted,
       bgmEnabled: sound.bgmEnabled,

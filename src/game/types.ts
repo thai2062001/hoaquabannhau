@@ -2,8 +2,17 @@ export type PlantId = 'sun' | 'pea' | 'ice' | 'wasabi' | 'mortar' | 'bamboo' | '
 export type EnemyId = 'slime' | 'kappa' | 'beetle' | 'ghost' | 'tanuki' | 'boss';
 export type StageId = 'spring' | 'autumn' | 'night' | 'winter';
 export type PlayVariant = 'campaign' | 'endless';
+export type BoonId = 'ricochet' | 'crit' | 'haste' | 'leech' | 'sakura_rain' | 'golden_sun';
 
-export type GameMode = 'title' | 'playing' | 'paused' | 'victory' | 'defeat';
+export type GameMode = 'title' | 'playing' | 'paused' | 'boon' | 'victory' | 'defeat';
+
+export interface BoonDef {
+  id: BoonId;
+  icon: string;
+  name: string;
+  desc: string;
+  tag: string;
+}
 
 export interface StageDef {
   id: StageId;
@@ -106,6 +115,12 @@ export interface HudSnapshot {
   waveProgress: number; // 0..1
   selectedPlant: PlantId | null;
   shovelSelected: boolean;
+  moveSelected: boolean;
+  moveCooldown: number; // 0..1
+  spirit: number; // 0..100
+  ultAiming: boolean;
+  activeBoons: BoonId[];
+  boonChoices: BoonDef[];
   speed: 1 | 2;
   muted: boolean;
   bgmEnabled: boolean;
