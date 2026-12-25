@@ -3,8 +3,17 @@ class SoundEngine {
   private noiseBuffer: AudioBuffer | null = null;
   private bgmTimer: number | null = null;
   private bgmStep = 0;
+  private lastPlayed: Record<string, number> = {};
   public muted = false;
   public bgmEnabled = true;
+
+  private canPlay(key: string, minGapMs: number): boolean {
+    const now = performance.now();
+    const prev = this.lastPlayed[key] ?? 0;
+    if (now - prev < minGapMs) return false;
+    this.lastPlayed[key] = now;
+    return true;
+  }
 
   private ensureContext(): AudioContext | null {
     if (this.muted) return null;
@@ -149,6 +158,7 @@ class SoundEngine {
 
   /** Crisp bamboo spear slash */
   public playSpear(): void {
+    if (!this.canPlay('spear', 75)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -169,6 +179,7 @@ class SoundEngine {
 
   /** Soft golden shimmer for Lotus Healer */
   public playHeal(): void {
+    if (!this.canPlay('heal', 140)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -248,6 +259,7 @@ class SoundEngine {
 
   /** Distinct chime/crack for Melt, Shatter, or Sakura Vortex reactions */
   public playReaction(kind: 'melt' | 'shatter' | 'vortex'): void {
+    if (!this.canPlay(`react_${kind}`, 95)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -319,6 +331,7 @@ class SoundEngine {
   }
 
   public playShoot(kind: 'pea' | 'ice' | 'wasabi' | 'mortar' = 'pea'): void {
+    if (!this.canPlay(`shoot_${kind}`, kind === 'mortar' ? 85 : 55)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -387,6 +400,7 @@ class SoundEngine {
   }
 
   public playHit(kind: 'normal' | 'ice' | 'armor' | 'mortar' = 'normal'): void {
+    if (!this.canPlay(`hit_${kind}`, kind === 'mortar' ? 70 : 50)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -433,6 +447,7 @@ class SoundEngine {
   }
 
   public playSun(): void {
+    if (!this.canPlay('sun', 55)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -451,6 +466,7 @@ class SoundEngine {
   }
 
   public playExplosion(): void {
+    if (!this.canPlay('explosion', 110)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -496,7 +512,25 @@ class SoundEngine {
     drum.stop(t + 0.33);
   }
 
+  public playWaveClear(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    [523.3, 659.3, 784.0].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t + i * 0.07);
+      g.gain.setValueAtTime(0.095, t + i * 0.07);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.07 + 0.32);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t + i * 0.07);
+      osc.stop(t + i * 0.07 + 0.34);
+    });
+  }
+
   public playKill(): void {
+    if (!this.canPlay('kill', 65)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const t = ctx.currentTime;

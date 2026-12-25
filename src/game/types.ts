@@ -142,6 +142,12 @@ export interface HudSnapshot {
   boonLevels: Partial<Record<BoonId, number>>;
   boonOffers: BoonOffer[];
   boonRerollCost: number;
+  recentBoonProcs: BoonId[];
+  prepActive: boolean;
+  prepRemaining: number;
+  prepTotal: number;
+  prepNextWaveLabel: string;
+  prepEarlyBonus: number;
   speed: 1 | 2;
   muted: boolean;
   bgmEnabled: boolean;

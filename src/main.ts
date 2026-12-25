@@ -24,6 +24,10 @@ const boonOverlay = document.getElementById('boon-overlay')!;
 const boonGrid = document.getElementById('boon-grid')!;
 const boonRerollBtn = document.getElementById('boon-reroll-btn') as HTMLButtonElement;
 const boonDeckSummary = document.getElementById('boon-deck-summary')!;
+const prepBar = document.getElementById('prep-bar')!;
+const prepTitle = document.getElementById('prep-title')!;
+const prepFill = document.getElementById('prep-fill')!;
+const skipPrepBtn = document.getElementById('skip-prep-btn') as HTMLButtonElement;
 const activeDeckEl = document.getElementById('active-deck')!;
 const waveLabel = document.getElementById('wave-label')!;
 const waveProgress = document.getElementById('wave-progress')!;
@@ -68,8 +72,17 @@ const rotateFullscreenBtn = document.getElementById('rotate-fullscreen-btn')!;
 const rotateDismissBtn = document.getElementById('rotate-dismiss-btn')!;
 
 const boonById = new Map(BOONS.map((b) => [b.id, b]));
+const deckPillEls = new Map<BoonId, HTMLButtonElement>();
 let lastSun = -1;
 let lastDeckSig = '';
+let lastTitleSig = '';
+let lastWaveText = '';
+let lastStageTagText = '';
+let lastRendererText = '';
+let lastUltText = '';
+let lastTipText = '';
+let inspectedBoonTip = '';
+let inspectedBoonUntil = 0;
 let bannerTimeout: number | undefined;
 let portraitDismissed = false;
 
@@ -203,74 +216,110 @@ function renderLevelPreview(snap: HudSnapshot): void {
   `;
 }
 
-function renderActiveDeck(boonLevels: Partial<Record<BoonId, number>>): void {
+function renderActiveDeck(boonLevels: Partial<Record<BoonId, number>>, recentProcs: BoonId[]): void {
   const entries = Object.entries(boonLevels).filter(([, lv]) => (lv ?? 0) > 0) as Array<[BoonId, number]>;
   const sig = entries.map(([id, lv]) => `${id}:${lv}`).join('|');
-  if (sig === lastDeckSig) return;
-  lastDeckSig = sig;
 
-  if (entries.length === 0) {
-    activeDeckEl.classList.add('hidden');
+  if (sig !== lastDeckSig) {
+    lastDeckSig = sig;
+    deckPillEls.clear();
+    if (entries.length === 0) {
+      activeDeckEl.classList.add('hidden');
+      activeDeckEl.innerHTML = '';
+      return;
+    }
+    activeDeckEl.classList.remove('hidden');
     activeDeckEl.innerHTML = '';
-    return;
-  }
-  activeDeckEl.classList.remove('hidden');
-  activeDeckEl.innerHTML = entries
-    .map(([id, lv]) => {
+    for (const [id, lv] of entries) {
       const def = boonById.get(id);
-      if (!def) return '';
+      if (!def) continue;
       const tierCls = lv === 3 ? 'deck-max' : lv === 2 ? 'deck-lv2' : '';
       const desc = def.tiers[Math.min(2, lv - 1)];
-      return `<span class="deck-pill ${tierCls}" title="${def.name} Lv.${lv}: ${desc}">${def.icon}<small>★${lv}</small></span>`;
-    })
-    .join('');
-}
-
-function renderHud(snap: HudSnapshot): void {
-  rendererBadge.textContent = snap.rendererName;
-  const stageDef = STAGES[snap.stage];
-  stageTag.textContent =
-    snap.variant === 'endless' ? `${stageDef.icon} ${stageDef.shortName}` : `${stageDef.icon} V${snap.levelId}`;
-  titleBest.textContent = String(snap.bestScore);
-
-  modeCampaignBtn.classList.toggle('active', snap.variant === 'campaign');
-  modeEndlessBtn.classList.toggle('active', snap.variant === 'endless');
-
-  levelSelector.classList.toggle('hidden', snap.variant !== 'campaign');
-  stageSelector.classList.toggle('hidden', snap.variant !== 'endless');
-  unlockAllBtn.classList.toggle('hidden', snap.variant !== 'campaign' || snap.unlockedLevel >= LEVELS.length);
-  selectorHeading.textContent =
-    snap.variant === 'campaign'
-      ? `Chọn vòng chơi (Đã mở ${snap.unlockedLevel}/${LEVELS.length})`
-      : 'Chọn bản đồ cho Chế độ Vô Tận';
-
-  for (const lvl of LEVELS) {
-    const btn = levelEls.get(lvl.id);
-    if (!btn) continue;
-    const locked = lvl.id > snap.unlockedLevel;
-    btn.disabled = locked;
-    btn.classList.toggle('locked', locked);
-    btn.classList.toggle('active', snap.levelId === lvl.id);
-    const sub = btn.querySelector('.level-sub') as HTMLElement;
-    if (sub) {
-      sub.textContent = locked ? '🔒 Khóa' : `${lvl.waves.length} đợt`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `deck-pill ${tierCls}`;
+      btn.title = `${def.name} Lv.${lv}: ${desc}`;
+      btn.innerHTML = `${def.icon}<small>★${lv}</small>`;
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        inspectedBoonTip = `${def.icon} ${def.name} ★${lv}: ${desc}`;
+        inspectedBoonUntil = performance.now() + 3600;
+        plantTip.textContent = inspectedBoonTip;
+        plantTip.classList.remove('hidden');
+        lastTipText = inspectedBoonTip;
+      });
+      activeDeckEl.appendChild(btn);
+      deckPillEls.set(id, btn);
     }
   }
 
-  for (const id of STAGE_ORDER) {
-    const el = stageEls.get(id);
-    if (!el) continue;
-    const isActive = id === snap.stage;
-    el.classList.toggle('active', isActive);
-    el.setAttribute('aria-checked', String(isActive));
+  // Pulse active card pills live when they trigger in combat!
+  if (deckPillEls.size > 0) {
+    const procSet = recentProcs.length > 0 ? new Set(recentProcs) : null;
+    for (const [id, el] of deckPillEls) {
+      el.classList.toggle('proc', procSet ? procSet.has(id) : false);
+    }
+  }
+}
+
+function renderHud(snap: HudSnapshot): void {
+  if (snap.rendererName !== lastRendererText) {
+    lastRendererText = snap.rendererName;
+    rendererBadge.textContent = snap.rendererName;
   }
 
-  renderLevelPreview(snap);
+  const stageDef = STAGES[snap.stage];
+  const nextStageTag =
+    snap.variant === 'endless' ? `${stageDef.icon} ${stageDef.shortName}` : `${stageDef.icon} V${snap.levelId}`;
+  if (nextStageTag !== lastStageTagText) {
+    lastStageTagText = nextStageTag;
+    stageTag.textContent = nextStageTag;
+  }
 
+  // ONLY touch Title-screen DOM when actually on the Title screen (ZERO gameplay DOM thrash!)
   if (snap.mode === 'title') {
+    const titleSig = `${snap.variant}|${snap.stage}|${snap.levelId}|${snap.unlockedLevel}|${snap.bestScore}`;
+    if (titleSig !== lastTitleSig) {
+      lastTitleSig = titleSig;
+      titleBest.textContent = String(snap.bestScore);
+      modeCampaignBtn.classList.toggle('active', snap.variant === 'campaign');
+      modeEndlessBtn.classList.toggle('active', snap.variant === 'endless');
+      levelSelector.classList.toggle('hidden', snap.variant !== 'campaign');
+      stageSelector.classList.toggle('hidden', snap.variant !== 'endless');
+      unlockAllBtn.classList.toggle('hidden', snap.variant !== 'campaign' || snap.unlockedLevel >= LEVELS.length);
+      selectorHeading.textContent =
+        snap.variant === 'campaign'
+          ? `Chọn vòng chơi (Đã mở ${snap.unlockedLevel}/${LEVELS.length})`
+          : 'Chọn bản đồ cho Chế độ Vô Tận';
+
+      for (const lvl of LEVELS) {
+        const btn = levelEls.get(lvl.id);
+        if (!btn) continue;
+        const locked = lvl.id > snap.unlockedLevel;
+        btn.disabled = locked;
+        btn.classList.toggle('locked', locked);
+        btn.classList.toggle('active', snap.levelId === lvl.id);
+        const sub = btn.querySelector('.level-sub') as HTMLElement;
+        if (sub) {
+          sub.textContent = locked ? '🔒 Khóa' : `${lvl.waves.length} đợt`;
+        }
+      }
+
+      for (const id of STAGE_ORDER) {
+        const el = stageEls.get(id);
+        if (!el) continue;
+        const isActive = id === snap.stage;
+        el.classList.toggle('active', isActive);
+        el.setAttribute('aria-checked', String(isActive));
+      }
+
+      renderLevelPreview(snap);
+    }
+
     hud.classList.add('hidden');
     plantTip.classList.add('hidden');
     activeDeckEl.classList.add('hidden');
+    prepBar.classList.add('hidden');
     boonOverlay.classList.add('hidden');
     gameStage.classList.remove('ult-active');
     titleOverlay.classList.remove('hidden');
@@ -287,7 +336,18 @@ function renderHud(snap: HudSnapshot): void {
     endOverlay.classList.add('hidden');
   }
 
-  renderActiveDeck(snap.boonLevels);
+  // Intermission Prep Phase Bar
+  const showPrep = snap.mode === 'playing' && snap.prepActive;
+  prepBar.classList.toggle('hidden', !showPrep);
+  if (showPrep) {
+    const secs = Math.ceil(snap.prepRemaining);
+    prepTitle.textContent = `⏳ Nghỉ Chuẩn Bị Đợt ${snap.wave} • ${secs}s`;
+    const pct = Math.max(0, Math.min(100, (snap.prepRemaining / Math.max(1, snap.prepTotal)) * 100));
+    prepFill.style.width = `${pct.toFixed(1)}%`;
+    skipPrepBtn.textContent = `⚔️ Gọi Đợt Ngay (+☀${snap.prepEarlyBonus})`;
+  }
+
+  renderActiveDeck(snap.boonLevels, snap.recentBoonProcs);
 
   // Render Upgradeable Omikuji Boon Draft Cards + Reroll Button
   if (snap.mode === 'boon' && snap.boonOffers.length > 0) {
@@ -346,16 +406,28 @@ function renderHud(snap: HudSnapshot): void {
     sunValue.textContent = String(snap.sun);
   }
 
-  // Anime Spirit Ultimate Gauge
+  // Anime Spirit Ultimate Gauge (+ Katana Mastery visual flame rim!)
   ultFill.style.width = `${snap.spirit}%`;
   const ultReady = snap.spirit >= 100;
   ultBtn.classList.toggle('ready', ultReady && !snap.ultAiming);
   ultBtn.classList.toggle('aiming', snap.ultAiming);
+  ultBtn.classList.toggle('mastery-active', (snap.boonLevels.katana_mastery ?? 0) > 0);
   gameStage.classList.toggle('ult-active', snap.ultAiming);
-  ultText.textContent = snap.ultAiming ? '🌸 CHÉM!' : ultReady ? '⚡ BỘC PHÁT!' : `⚡ ${snap.spirit}%`;
+  const nextUltText = snap.ultAiming ? '🌸 CHÉM!' : ultReady ? '⚡ BỘC PHÁT!' : `⚡ ${snap.spirit}%`;
+  if (nextUltText !== lastUltText) {
+    lastUltText = nextUltText;
+    ultText.textContent = nextUltText;
+  }
 
-  waveLabel.textContent =
-    snap.variant === 'endless' ? `∞ Đợt ${snap.wave}` : `Đợt ${snap.wave} / ${snap.totalWaves}`;
+  const nextWaveText = snap.prepActive
+    ? `⏳ Nghỉ • Đợt ${snap.wave}`
+    : snap.variant === 'endless'
+      ? `∞ Đợt ${snap.wave}`
+      : `Đợt ${snap.wave} / ${snap.totalWaves}`;
+  if (nextWaveText !== lastWaveText) {
+    lastWaveText = nextWaveText;
+    waveLabel.textContent = nextWaveText;
+  }
   waveProgress.style.width = `${Math.round(snap.waveProgress * 100)}%`;
 
   speedBtn.textContent = `${snap.speed}x`;
@@ -365,23 +437,31 @@ function renderHud(snap: HudSnapshot): void {
   shovelBtn.classList.toggle('selected', snap.shovelSelected);
   moveBtn.classList.toggle('selected', snap.moveSelected);
   moveBtn.classList.toggle('cooling', snap.moveCooldown > 0);
+  moveBtn.classList.toggle('swift-active', snap.prepActive || (snap.boonLevels.swift_deploy ?? 0) > 0);
   moveCd.style.transform = `scaleY(${Math.max(0, Math.min(1, snap.moveCooldown))})`;
 
-  if (snap.ultAiming) {
-    plantTip.textContent = '🌸 Vuốt ngang màn hình (hoặc bấm lại nút CHÉM) để tung Nhất Kiếm Anh Đào!';
-    plantTip.classList.remove('hidden');
+  const showingInspectedBoon = inspectedBoonTip && performance.now() < inspectedBoonUntil;
+  let nextTip = '';
+  if (showingInspectedBoon) {
+    nextTip = inspectedBoonTip;
+  } else if (snap.ultAiming) {
+    nextTip = '🌸 Vuốt ngang màn hình (hoặc bấm lại nút CHÉM) để tung Nhất Kiếm Anh Đào!';
   } else if (snap.moveSelected) {
-    plantTip.textContent = '⇄ Chạm vào 1 chiến binh, rồi chạm ô trống để dời — hoặc chạm chiến binh cùng loại để GHÉP CẤP MIỄN PHÍ!';
-    plantTip.classList.remove('hidden');
+    nextTip = '⇄ Chạm vào 1 chiến binh, rồi chạm ô trống để dời — hoặc chạm chiến binh cùng loại để GHÉP CẤP MIỄN PHÍ!';
   } else if (snap.shovelSelected) {
-    plantTip.textContent = '⛏ Chế độ nhổ cây — Nhấp vào cây muốn tháo bỏ';
-    plantTip.classList.remove('hidden');
+    nextTip = '⛏ Chế độ nhổ cây — Nhấp vào cây muốn tháo bỏ';
   } else if (snap.selectedPlant) {
     const p = PLANTS[snap.selectedPlant];
-    plantTip.textContent = `${p.name} (☀${p.cost}): ${p.desc}`;
-    plantTip.classList.remove('hidden');
-  } else {
-    plantTip.classList.add('hidden');
+    nextTip = `${p.name} (☀${p.cost}): ${p.desc}`;
+  }
+  if (nextTip !== lastTipText) {
+    lastTipText = nextTip;
+    if (nextTip) {
+      plantTip.textContent = nextTip;
+      plantTip.classList.remove('hidden');
+    } else {
+      plantTip.classList.add('hidden');
+    }
   }
 
   // Show only plants unlocked for the current level
@@ -453,6 +533,7 @@ async function bootstrap(): Promise<void> {
   moveBtn.addEventListener('click', () => engine.toggleMove());
   shovelBtn.addEventListener('click', () => engine.toggleShovel());
   boonRerollBtn.addEventListener('click', () => engine.rerollBoons());
+  skipPrepBtn.addEventListener('click', () => engine.skipPrepPhase());
   speedBtn.addEventListener('click', () => engine.toggleSpeed());
   bgmBtn.addEventListener('click', () => engine.toggleBgm());
   muteBtn.addEventListener('click', () => engine.toggleMute());
@@ -481,6 +562,8 @@ async function bootstrap(): Promise<void> {
     } else if (key === ' ') {
       e.preventDefault();
       engine.triggerUltimate();
+    } else if (key === 'enter') {
+      engine.skipPrepPhase();
     } else if (key === 'm') engine.toggleMove();
     else if (key === 'x') engine.toggleShovel();
     else if (key === 'escape' || key === 'p') engine.togglePause();

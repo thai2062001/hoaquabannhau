@@ -1619,12 +1619,101 @@ body {
   color: var(--ink-soft);
 }
 
-/* Active Upgraded Omikuji Card Deck Strip */
+/* Intermission Prep Phase Bar (non-obtrusive top-center) */
+.prep-bar {
+  position: absolute;
+  top: clamp(76px, 11vh, 92px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 14px;
+  background: linear-gradient(180deg, rgba(46, 30, 17, 0.92), rgba(29, 18, 10, 0.94));
+  border: 2.5px solid #ffd56b;
+  border-radius: 16px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42), 0 0 14px rgba(255, 213, 107, 0.25);
+  pointer-events: auto;
+  max-width: min(560px, 88vw);
+}
+
+.prep-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.prep-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#prep-title {
+  font-family: var(--font-display);
+  font-size: clamp(13px, 1.45vw, 17px);
+  font-weight: 800;
+  color: #ffe88a;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.prep-hint {
+  font-size: clamp(10px, 1vw, 11.5px);
+  font-weight: 800;
+  color: #9bf0ff;
+  white-space: nowrap;
+}
+
+.prep-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.prep-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #5be37d 0%, #ffd54f 100%);
+  transition: width 0.12s linear;
+}
+
+.prep-go-btn {
+  flex-shrink: 0;
+  font-family: var(--font-display);
+  font-size: clamp(12px, 1.25vw, 15px);
+  font-weight: 800;
+  color: #fffef5;
+  background: linear-gradient(180deg, #37c759 0%, #1d8f3c 100%);
+  border: 2.5px solid #d4ffdf;
+  border-radius: 12px;
+  padding: 6px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 3px 0 #115724;
+  transition: transform 0.12s ease;
+}
+
+.prep-go-btn:hover {
+  transform: translateY(-2px);
+}
+
+.prep-go-btn:active {
+  transform: translateY(1px);
+}
+
+/* Active Upgraded Omikuji Card Deck Strip (ZERO backdrop-filter for locked 60 FPS!) */
 .active-deck {
   position: absolute;
   left: 10px;
   bottom: 10px;
-  z-index: 12;
+  z-index: 14;
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
@@ -1636,14 +1725,20 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px 6px;
+  padding: 3px 7px;
+  font-family: var(--font-body);
   font-size: 13px;
   font-weight: 900;
   color: #fffdf7;
-  background: rgba(45, 29, 17, 0.68);
-  border: 1.5px solid rgba(255, 224, 150, 0.65);
+  background: rgba(40, 25, 14, 0.88);
+  border: 1.5px solid rgba(255, 224, 150, 0.72);
   border-radius: 999px;
-  backdrop-filter: blur(2px);
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.deck-pill:hover {
+  transform: translateY(-2px);
 }
 
 .deck-pill small {
@@ -1652,17 +1747,58 @@ body {
 }
 
 .deck-pill.deck-lv2 {
-  background: rgba(15, 78, 138, 0.78);
+  background: rgba(16, 76, 134, 0.92);
   border-color: #70d6ff;
 }
 
 .deck-pill.deck-max {
-  background: linear-gradient(135deg, rgba(186, 86, 8, 0.88), rgba(217, 146, 0, 0.88));
+  background: linear-gradient(135deg, rgba(186, 86, 8, 0.95), rgba(217, 146, 0, 0.95));
   border-color: #fff2a6;
-  box-shadow: 0 0 8px rgba(255, 206, 61, 0.55);
+  box-shadow: 0 0 8px rgba(255, 206, 61, 0.5);
+}
+
+.deck-pill.proc {
+  transform: scale(1.22);
+  border-color: #ffffff;
+  box-shadow: 0 0 12px rgba(255, 232, 110, 0.95);
+}
+
+.ult-btn.mastery-active {
+  border-color: #ffd54f;
+  box-shadow: 0 0 12px rgba(255, 82, 119, 0.6), 0 3px 0 #5c1220;
+}
+
+.move-tool.swift-active {
+  border-color: #38bdf8;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.55), 0 3px 0 #0b5a7a;
 }
 
 @media (max-width: 960px), (max-height: 540px) {
+  .prep-bar {
+    top: 44px;
+    left: 44%;
+    padding: 4px 7px 4px 10px;
+    gap: 6px;
+    border-width: 2px;
+    border-radius: 12px;
+    max-width: 74vw;
+  }
+
+  #prep-title {
+    font-size: 11.5px;
+  }
+
+  .prep-hint {
+    display: none;
+  }
+
+  .prep-go-btn {
+    font-size: 11px;
+    padding: 4px 8px;
+    border-width: 2px;
+    border-radius: 9px;
+  }
+
   .hud-top-left {
     flex-direction: row;
     align-items: center;
@@ -1761,7 +1897,7 @@ body {
   }
 
   .deck-pill {
-    padding: 1px 5px;
+    padding: 2px 6px;
     font-size: 11px;
   }
 }
