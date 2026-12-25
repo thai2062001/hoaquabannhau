@@ -1,5 +1,5 @@
 import './style.css';
-import { PLANT_ORDER, PLANTS, STAGE_ORDER, STAGES } from './game/config';
+import { ENEMIES, LEVELS, PLANT_ORDER, PLANTS, STAGE_ORDER, STAGES } from './game/config';
 import { GameEngine } from './game/GameEngine';
 import { HudSnapshot, PlantId, StageId } from './game/types';
 
@@ -8,7 +8,10 @@ const hud = document.getElementById('hud')!;
 const sunValue = document.getElementById('sun-value')!;
 const sunBank = document.querySelector('.sun-bank')!;
 const seedBar = document.getElementById('seed-bar')!;
+const selectorHeading = document.getElementById('selector-heading')!;
+const levelSelector = document.getElementById('level-selector')!;
 const stageSelector = document.getElementById('stage-selector')!;
+const levelPreview = document.getElementById('level-preview')!;
 const stageTag = document.getElementById('stage-tag')!;
 const shovelBtn = document.getElementById('shovel-btn')!;
 const waveLabel = document.getElementById('wave-label')!;
@@ -17,6 +20,7 @@ const rendererBadge = document.getElementById('renderer-badge')!;
 const speedBtn = document.getElementById('speed-btn')!;
 const bgmBtn = document.getElementById('bgm-btn')!;
 const muteBtn = document.getElementById('mute-btn')!;
+const fullscreenBtn = document.getElementById('fullscreen-btn')!;
 const pauseBtn = document.getElementById('pause-btn')!;
 const plantTip = document.getElementById('plant-tip')!;
 const bannerEl = document.getElementById('banner')!;
@@ -25,12 +29,17 @@ const titleOverlay = document.getElementById('title-overlay')!;
 const titleBest = document.getElementById('title-best')!;
 const modeCampaignBtn = document.getElementById('mode-campaign')!;
 const modeEndlessBtn = document.getElementById('mode-endless')!;
+const unlockAllBtn = document.getElementById('unlock-all-btn')!;
 const pauseOverlay = document.getElementById('pause-overlay')!;
 const endOverlay = document.getElementById('end-overlay')!;
 const endEmoji = document.getElementById('end-emoji')!;
 const endTitle = document.getElementById('end-title')!;
 const endDesc = document.getElementById('end-desc')!;
 const recordPill = document.getElementById('record-pill')!;
+const unlockCard = document.getElementById('unlock-card')!;
+const unlockImg = document.getElementById('unlock-img') as HTMLImageElement;
+const unlockName = document.getElementById('unlock-name')!;
+const unlockDesc = document.getElementById('unlock-desc')!;
 const statKills = document.getElementById('stat-kills')!;
 const statScore = document.getElementById('stat-score')!;
 const statBest = document.getElementById('stat-best')!;
@@ -39,9 +48,9 @@ const playBtn = document.getElementById('play-btn')!;
 const resumeBtn = document.getElementById('resume-btn')!;
 const restartPauseBtn = document.getElementById('restart-pause-btn')!;
 const menuPauseBtn = document.getElementById('menu-pause-btn')!;
+const nextLevelBtn = document.getElementById('next-level-btn')!;
 const retryBtn = document.getElementById('retry-btn')!;
 const menuEndBtn = document.getElementById('menu-end-btn')!;
-const fullscreenBtn = document.getElementById('fullscreen-btn')!;
 
 const rotateOverlay = document.getElementById('rotate-overlay')!;
 const rotateFullscreenBtn = document.getElementById('rotate-fullscreen-btn')!;
@@ -69,7 +78,6 @@ async function toggleFullscreen(lockLandscape = false): Promise<void> {
 function updateOrientationGuard(engine?: GameEngine): void {
   const isPortraitMobile = window.innerHeight > window.innerWidth && window.innerWidth <= 920;
   if (!isPortraitMobile) {
-    // Reset dismiss state once user rotates back to landscape
     portraitDismissed = false;
     rotateOverlay.classList.add('hidden');
     return;
@@ -85,6 +93,25 @@ function updateOrientationGuard(engine?: GameEngine): void {
 
 const cardEls = new Map<PlantId, { btn: HTMLButtonElement; cd: HTMLDivElement }>();
 const stageEls = new Map<StageId, HTMLButtonElement>();
+const levelEls = new Map<number, HTMLButtonElement>();
+
+function buildLevelSelector(engine: GameEngine): void {
+  levelSelector.innerHTML = '';
+  for (const lvl of LEVELS) {
+    const st = STAGES[lvl.stage];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'level-btn';
+    btn.id = `level-${lvl.id}`;
+    btn.innerHTML = `
+      <span class="level-num">${st.icon} V${lvl.id}</span>
+      <span class="level-sub">${lvl.availablePlants.length} cây</span>
+    `;
+    btn.addEventListener('click', () => engine.setLevel(lvl.id));
+    levelSelector.appendChild(btn);
+    levelEls.set(lvl.id, btn);
+  }
+}
 
 function buildStageSelector(engine: GameEngine): void {
   stageSelector.innerHTML = '';
@@ -139,14 +166,61 @@ function showBanner(text: string, durationMs = 2000): void {
   }, durationMs);
 }
 
+function renderLevelPreview(snap: HudSnapshot): void {
+  if (snap.variant === 'endless') {
+    const st = STAGES[snap.stage];
+    levelPreview.innerHTML = `
+      <span class="level-preview-pill">${st.icon} <strong>${st.name}</strong></span>
+      <span class="level-preview-pill">• Full 9 tướng • Sóng quái vô tận!</span>
+    `;
+    return;
+  }
+
+  const lvl = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, snap.levelId - 1))];
+  const enemy = ENEMIES[lvl.featuredEnemy];
+  const reward = lvl.unlockReward ? PLANTS[lvl.unlockReward] : null;
+  levelPreview.innerHTML = `
+    <span class="level-preview-pill"><strong>${lvl.title}</strong></span>
+    <span class="level-preview-pill"><img src="${enemy.sprite}" alt="${enemy.name}" /> ${enemy.name}</span>
+    ${
+      reward
+        ? `<span class="level-preview-pill">🎁 <img src="${reward.sprite}" alt="${reward.name}" /> Mở khóa ${reward.name}</span>`
+        : `<span class="level-preview-pill">👑 Trận Chiến Cuối!</span>`
+    }
+  `;
+}
+
 function renderHud(snap: HudSnapshot): void {
   rendererBadge.textContent = snap.rendererName;
   const stageDef = STAGES[snap.stage];
-  stageTag.textContent = `${stageDef.icon} ${stageDef.shortName}`;
+  stageTag.textContent =
+    snap.variant === 'endless' ? `${stageDef.icon} ${stageDef.shortName}` : `${stageDef.icon} V${snap.levelId}`;
   titleBest.textContent = String(snap.bestScore);
 
   modeCampaignBtn.classList.toggle('active', snap.variant === 'campaign');
   modeEndlessBtn.classList.toggle('active', snap.variant === 'endless');
+
+  // Toggle between 8-Level Grid (Campaign) and 4-Season Picker (Endless)
+  levelSelector.classList.toggle('hidden', snap.variant !== 'campaign');
+  stageSelector.classList.toggle('hidden', snap.variant !== 'endless');
+  unlockAllBtn.classList.toggle('hidden', snap.variant !== 'campaign' || snap.unlockedLevel >= LEVELS.length);
+  selectorHeading.textContent =
+    snap.variant === 'campaign'
+      ? `Chọn vòng chơi (Đã mở ${snap.unlockedLevel}/${LEVELS.length})`
+      : 'Chọn bản đồ cho Chế độ Vô Tận';
+
+  for (const lvl of LEVELS) {
+    const btn = levelEls.get(lvl.id);
+    if (!btn) continue;
+    const locked = lvl.id > snap.unlockedLevel;
+    btn.disabled = locked;
+    btn.classList.toggle('locked', locked);
+    btn.classList.toggle('active', snap.levelId === lvl.id);
+    const sub = btn.querySelector('.level-sub') as HTMLElement;
+    if (sub) {
+      sub.textContent = locked ? '🔒 Khóa' : `${lvl.availablePlants.length} cây`;
+    }
+  }
 
   for (const id of STAGE_ORDER) {
     const el = stageEls.get(id);
@@ -155,6 +229,8 @@ function renderHud(snap: HudSnapshot): void {
     el.classList.toggle('active', isActive);
     el.setAttribute('aria-checked', String(isActive));
   }
+
+  renderLevelPreview(snap);
 
   if (snap.mode === 'title') {
     hud.classList.add('hidden');
@@ -203,10 +279,15 @@ function renderHud(snap: HudSnapshot): void {
     plantTip.classList.add('hidden');
   }
 
+  // Show only plants unlocked for the current level (PvZ progression!)
+  const unlockedSet = new Set(snap.availablePlants);
   for (const id of PLANT_ORDER) {
     const def = PLANTS[id];
     const ref = cardEls.get(id);
     if (!ref) continue;
+    const visible = unlockedSet.has(id);
+    ref.btn.classList.toggle('hidden', !visible);
+    if (!visible) continue;
     const ratio = snap.cooldowns[id] ?? 0;
     ref.btn.classList.toggle('selected', snap.selectedPlant === id);
     ref.btn.classList.toggle('unaffordable', snap.sun < def.cost);
@@ -221,11 +302,24 @@ async function bootstrap(): Promise<void> {
     onBanner: showBanner,
     onGameEnd: (win, stats) => {
       endEmoji.textContent = win ? '🌸' : '🌧';
-      endTitle.textContent = win ? 'Chiến Thắng!' : 'Vườn Đã Bị Phá...';
+      endTitle.textContent = win ? `Hoàn Thành Vòng ${stats.levelId}!` : 'Vườn Đã Bị Phá...';
       endDesc.textContent = win
         ? 'Tuyệt vời! Bạn đã bảo vệ trọn vẹn khu vườn!'
         : `Bạn đã trụ tới Đợt ${stats.waveReached}. Hãy nâng cấp đội hình và thử lại nhé!`;
       recordPill.classList.toggle('hidden', !stats.isNewRecord);
+
+      if (win && stats.unlockedPlant) {
+        const reward = PLANTS[stats.unlockedPlant];
+        unlockImg.src = reward.sprite;
+        unlockImg.alt = reward.name;
+        unlockName.textContent = reward.name;
+        unlockDesc.textContent = reward.desc;
+        unlockCard.classList.remove('hidden');
+      } else {
+        unlockCard.classList.add('hidden');
+      }
+
+      nextLevelBtn.classList.toggle('hidden', !(win && stats.hasNextLevel));
       statKills.textContent = String(stats.kills);
       statScore.textContent = String(stats.score);
       statBest.textContent = String(stats.bestScore);
@@ -233,15 +327,18 @@ async function bootstrap(): Promise<void> {
     },
   });
 
+  buildLevelSelector(engine);
   buildStageSelector(engine);
   buildSeedBar(engine);
 
   modeCampaignBtn.addEventListener('click', () => engine.setVariant('campaign'));
   modeEndlessBtn.addEventListener('click', () => engine.setVariant('endless'));
+  unlockAllBtn.addEventListener('click', () => engine.unlockAllLevels());
   playBtn.addEventListener('click', () => engine.startGame());
   resumeBtn.addEventListener('click', () => engine.setPaused(false));
   restartPauseBtn.addEventListener('click', () => engine.startGame());
   menuPauseBtn.addEventListener('click', () => engine.returnToTitle());
+  nextLevelBtn.addEventListener('click', () => engine.nextLevel());
   retryBtn.addEventListener('click', () => engine.startGame());
   menuEndBtn.addEventListener('click', () => engine.returnToTitle());
   shovelBtn.addEventListener('click', () => engine.toggleShovel());
@@ -267,16 +364,10 @@ async function bootstrap(): Promise<void> {
 
   window.addEventListener('keydown', (e) => {
     const key = e.key.toLowerCase();
-    if (key === '1') engine.selectPlant('sun');
-    else if (key === '2') engine.selectPlant('pea');
-    else if (key === '3') engine.selectPlant('ice');
-    else if (key === '4') engine.selectPlant('wasabi');
-    else if (key === '5') engine.selectPlant('mortar');
-    else if (key === '6') engine.selectPlant('bamboo');
-    else if (key === '7') engine.selectPlant('lotus');
-    else if (key === '8') engine.selectPlant('wall');
-    else if (key === '9') engine.selectPlant('chili');
-    else if (key === 'x') engine.toggleShovel();
+    const idx = Number(key) - 1;
+    if (idx >= 0 && idx < PLANT_ORDER.length) {
+      engine.selectPlant(PLANT_ORDER[idx]);
+    } else if (key === 'x') engine.toggleShovel();
     else if (key === 'escape' || key === 'p') engine.togglePause();
   });
 

@@ -25,6 +25,26 @@ export interface StageDef {
   };
 }
 
+export interface WaveSpawn {
+  enemy: EnemyId;
+  count: number;
+  interval: number;
+  mix?: EnemyId[];
+  label?: string;
+}
+
+export interface LevelDef {
+  id: number;
+  stage: StageId;
+  title: string;
+  shortTitle: string;
+  availablePlants: PlantId[];
+  featuredEnemy: EnemyId;
+  unlockReward?: PlantId;
+  startingSun: number;
+  waves: WaveSpawn[];
+}
+
 export interface PlantDef {
   id: PlantId;
   name: string;
@@ -73,6 +93,9 @@ export interface HudSnapshot {
   mode: GameMode;
   stage: StageId;
   variant: PlayVariant;
+  levelId: number;
+  unlockedLevel: number;
+  availablePlants: PlantId[];
   sun: number;
   score: number;
   bestScore: number;
@@ -97,4 +120,7 @@ export interface EndStats {
   isNewRecord: boolean;
   waveReached: number;
   sunCollected: number;
+  levelId: number;
+  unlockedPlant?: PlantId;
+  hasNextLevel: boolean;
 }

@@ -13,6 +13,7 @@ import {
   getCellCenter,
   getCellPolygon,
   gridToWorld,
+  LEVELS,
   MAX_PLANT_LEVEL,
   PLANT_ORDER,
   PLANTS,
@@ -27,7 +28,7 @@ import {
   worldToCell,
 } from './config';
 import { sound } from './sound';
-import { EndStats, EnemyId, GameMode, HudSnapshot, PlantId, PlayVariant, StageId } from './types';
+import { EndStats, EnemyId, GameMode, HudSnapshot, PlantId, PlayVariant, StageId, WaveSpawn } from './types';
 
 interface PlantEntity {
   id: number;
@@ -37,6 +38,7 @@ interface PlantEntity {
   col: number;
   hp: number;
   maxHp: number;
+  lastDrawnHp: number;
   timer: number;
   burstRemaining: number;
   burstTimer: number;
@@ -62,6 +64,7 @@ interface EnemyEntity {
   colF: number;
   hp: number;
   maxHp: number;
+  lastDrawnHp: number;
   speed: number;
   damage: number;
   knockbackVel: number;
@@ -181,6 +184,9 @@ export class GameEngine {
   private mode: GameMode = 'title';
   private stage: StageId = 'spring';
   private variant: PlayVariant = 'campaign';
+  private levelId = 1;
+  private unlockedLevel = 1;
+  private activeWaves: WaveSpawn[] = LEVELS[0].waves;
   private rendererName = 'WebGL2';
   private speed: 1 | 2 = 1;
   private sun = 175;
@@ -230,11 +236,44 @@ export class GameEngine {
   constructor(hostEl: HTMLElement, callbacks: EngineCallbacks) {
     this.hostEl = hostEl;
     this.callbacks = callbacks;
-    this.totalToSpawn = WAVES.reduce((acc, w) => acc + w.count, 0);
+    this.unlockedLevel = this.loadUnlockedLevel();
+    this.levelId = this.unlockedLevel;
+    this.stage = this.getActiveLevel().stage;
+    this.activeWaves = this.getActiveLevel().waves;
+    this.totalToSpawn = this.activeWaves.reduce((acc, w) => acc + w.count, 0);
+  }
+
+  private loadUnlockedLevel(): number {
+    try {
+      const saved = Number(localStorage.getItem('hqbn_unlocked_level') || '1');
+      return Math.max(1, Math.min(LEVELS.length, Number.isFinite(saved) ? saved : 1));
+    } catch {
+      return 1;
+    }
+  }
+
+  private saveUnlockedLevel(lvl: number): void {
+    this.unlockedLevel = Math.max(this.unlockedLevel, Math.min(LEVELS.length, lvl));
+    try {
+      localStorage.setItem('hqbn_unlocked_level', String(this.unlockedLevel));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  public getActiveLevel() {
+    return LEVELS[Math.max(0, Math.min(LEVELS.length - 1, this.levelId - 1))];
+  }
+
+  public getAvailablePlants(): PlantId[] {
+    if (this.variant === 'endless') {
+      return PLANT_ORDER;
+    }
+    return this.getActiveLevel().availablePlants;
   }
 
   private getScoreKey(): string {
-    return `hqbn_best_${this.stage}_${this.variant}`;
+    return this.variant === 'endless' ? `hqbn_best_${this.stage}_endless` : `hqbn_best_lvl_${this.levelId}`;
   }
 
   public getBestScore(): number {
@@ -258,17 +297,33 @@ export class GameEngine {
     return { bestScore: prev, isNewRecord: false };
   }
 
+  private isMobile = typeof window !== 'undefined' && (window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 960);
+
+  private syncTickerFps(): void {
+    if (!this.app) return;
+    if (this.mode === 'playing') {
+      this.app.ticker.maxFPS = this.isMobile ? 45 : 60;
+    } else {
+      // Save up to 70% GPU/battery while on Title, Pause, or End screens!
+      this.app.ticker.maxFPS = 18;
+    }
+  }
+
   public async init(): Promise<void> {
     this.app = new Application();
     await this.app.init({
       width: WORLD_W,
       height: WORLD_H,
       preference: 'webgl',
-      antialias: true,
+      powerPreference: this.isMobile ? 'low-power' : undefined,
+      antialias: !this.isMobile,
       backgroundColor: 0x3b5832,
-      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      resolution: this.isMobile
+        ? Math.min(window.devicePixelRatio || 1, 1.25)
+        : Math.min(window.devicePixelRatio || 1, 1.5),
       autoDensity: true,
     });
+    this.syncTickerFps();
 
     const renderer = this.app.renderer as unknown as {
       gl?: WebGLRenderingContext | WebGL2RenderingContext;
@@ -391,11 +446,13 @@ export class GameEngine {
   }
 
   private buildAtmosphere(): void {
-    this.atmosphereLayer.removeChildren();
+    const old = this.atmosphereLayer.removeChildren();
+    for (const c of old) c.destroy({ children: true });
     this.atmosParticles = [];
 
     const mode = STAGES[this.stage].atmosphere;
-    const count = mode === 'snow' ? 42 : mode === 'firefly' ? 30 : 26;
+    const baseCount = mode === 'snow' ? 34 : mode === 'firefly' ? 24 : 20;
+    const count = this.isMobile ? Math.round(baseCount * 0.55) : baseCount;
 
     for (let i = 0; i < count; i++) {
       const g = new Graphics();
@@ -486,6 +543,33 @@ export class GameEngine {
 
   public setVariant(variant: PlayVariant): void {
     this.variant = variant;
+    if (variant === 'campaign') {
+      this.setStage(this.getActiveLevel().stage);
+    }
+    this.emitHud();
+  }
+
+  public setLevel(levelId: number): void {
+    if (levelId < 1 || levelId > this.unlockedLevel) return;
+    this.levelId = levelId;
+    this.variant = 'campaign';
+    const lvl = this.getActiveLevel();
+    this.setStage(lvl.stage);
+    this.emitHud();
+  }
+
+  public nextLevel(): void {
+    if (this.levelId < LEVELS.length) {
+      this.saveUnlockedLevel(this.levelId + 1);
+      this.levelId++;
+      this.variant = 'campaign';
+      this.setStage(this.getActiveLevel().stage);
+      this.startGame();
+    }
+  }
+
+  public unlockAllLevels(): void {
+    this.saveUnlockedLevel(LEVELS.length);
     this.emitHud();
   }
 
@@ -556,8 +640,11 @@ export class GameEngine {
 
   private setupVisibilityPause(): void {
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.mode === 'playing') {
-        this.setPaused(true);
+      if (document.hidden) {
+        if (this.mode === 'playing') this.setPaused(true);
+        if (this.app) this.app.ticker.stop();
+      } else {
+        if (this.app) this.app.ticker.start();
       }
     });
   }
@@ -565,16 +652,32 @@ export class GameEngine {
   // ==================== PUBLIC CONTROLS ====================
   public startGame(): void {
     sound.unlock();
+    const levelDef = this.getActiveLevel();
+    if (this.variant === 'campaign') {
+      this.stage = levelDef.stage;
+      this.activeWaves = levelDef.waves;
+    } else {
+      this.activeWaves = WAVES;
+    }
+    this.totalToSpawn = this.activeWaves.reduce((acc, w) => acc + w.count, 0);
+
     const stageDef = STAGES[this.stage];
     setActiveLawnQuad(stageDef.lawnQuad);
+    if (this.bgSprite) {
+      this.bgSprite.texture = this.textures[`bg_${this.stage}`];
+    }
+    this.drawBeams();
+    this.redrawGridGuide();
+    this.buildAtmosphere();
+
     this.clearEntities();
     this.mode = 'playing';
-    this.sun = stageDef.startingSun;
+    this.sun = this.variant === 'campaign' ? levelDef.startingSun : stageDef.startingSun;
     this.score = 0;
     this.kills = 0;
     this.sunCollected = 0;
     this.speed = 1;
-    this.selectedPlant = 'sun';
+    this.selectedPlant = this.getAvailablePlants()[0] ?? 'sun';
     this.shovelSelected = false;
     PLANT_ORDER.forEach((id) => {
       this.cooldowns[id] = 0;
@@ -582,7 +685,7 @@ export class GameEngine {
 
     this.waveIndex = 0;
     this.spawnedInWave = 0;
-    this.waveSpawnTimer = 2.8;
+    this.waveSpawnTimer = 2.6;
     this.waveCooldownTimer = 0;
     this.totalSpawned = 0;
     this.skySunTimer = this.stage === 'night' ? 4.8 : 3.2;
@@ -592,8 +695,8 @@ export class GameEngine {
     this.spawnLanterns();
     sound.playWaveHorn();
     sound.startBgm();
-    const modeTag = this.variant === 'endless' ? '∞ Vô Tận' : stageDef.name;
-    this.callbacks.onBanner(`${stageDef.icon} ${modeTag} — ${WAVES[0].label ?? 'Sẵn sàng!'}`, 2400);
+    const header = this.variant === 'endless' ? `${stageDef.icon} ∞ Vô Tận` : `${stageDef.icon} ${levelDef.title}`;
+    this.callbacks.onBanner(`${header} — ${this.activeWaves[0]?.label ?? 'Sẵn sàng!'}`, 2400);
     this.emitHud();
   }
 
@@ -636,6 +739,7 @@ export class GameEngine {
   }
 
   public selectPlant(id: PlantId): void {
+    if (!this.getAvailablePlants().includes(id)) return;
     sound.unlock();
     this.shovelSelected = false;
     this.selectedPlant = this.selectedPlant === id ? null : id;
@@ -652,10 +756,10 @@ export class GameEngine {
   }
 
   private clearEntities(): void {
-    this.shadowLayer.removeChildren();
-    this.entityLayer.removeChildren();
-    this.fxLayer.removeChildren();
-    this.sunLayer.removeChildren();
+    for (const layer of [this.shadowLayer, this.entityLayer, this.fxLayer, this.sunLayer]) {
+      const children = layer.removeChildren();
+      for (const c of children) c.destroy({ children: true });
+    }
     this.plants = [];
     this.enemies = [];
     this.projectiles = [];
@@ -839,6 +943,7 @@ export class GameEngine {
       col,
       hp: def.hp,
       maxHp: def.hp,
+      lastDrawnHp: def.hp,
       timer: id === 'sun' ? 2.2 : id === 'lotus' ? 1.5 : 0.45,
       burstRemaining: 0,
       burstTimer: 0,
@@ -913,6 +1018,7 @@ export class GameEngine {
       colF,
       hp: maxHp,
       maxHp,
+      lastDrawnHp: -1,
       speed: def.speed,
       damage: def.damage,
       knockbackVel: 0,
@@ -1231,7 +1337,11 @@ export class GameEngine {
   }
 
   private spawnBurst(x: number, y: number, color: number, count: number, speed: number): void {
-    for (let i = 0; i < count; i++) {
+    const maxParticles = this.isMobile ? 55 : 110;
+    const budget = maxParticles - this.particles.length;
+    if (budget <= 0) return;
+    const actualCount = Math.min(budget, this.isMobile ? Math.max(1, Math.ceil(count * 0.6)) : count);
+    for (let i = 0; i < actualCount; i++) {
       const a = Math.random() * Math.PI * 2;
       const spd = (0.3 + Math.random() * 0.85) * speed;
       const g = new Graphics();
@@ -1319,18 +1429,26 @@ export class GameEngine {
     this.updateParticles(dt);
     this.updateFloatingTexts(dt);
 
-    if (this.variant === 'campaign' && this.waveIndex >= WAVES.length && this.enemies.length === 0) {
+    if (this.variant === 'campaign' && this.waveIndex >= this.activeWaves.length && this.enemies.length === 0) {
       this.mode = 'victory';
       sound.stopBgm();
       sound.playFanfare(true);
       const rec = this.saveBestScore(this.score);
+      const lvl = this.getActiveLevel();
+      const wasLocked = this.levelId >= this.unlockedLevel && this.levelId < LEVELS.length;
+      if (this.levelId < LEVELS.length) {
+        this.saveUnlockedLevel(this.levelId + 1);
+      }
       this.callbacks.onGameEnd(true, {
         kills: this.kills,
         score: this.score,
         bestScore: rec.bestScore,
         isNewRecord: rec.isNewRecord,
-        waveReached: WAVES.length,
+        waveReached: this.activeWaves.length,
         sunCollected: this.sunCollected,
+        levelId: this.levelId,
+        unlockedPlant: wasLocked ? lvl.unlockReward : lvl.unlockReward,
+        hasNextLevel: this.levelId < LEVELS.length,
       });
       this.emitHud();
       return;
@@ -1371,19 +1489,19 @@ export class GameEngine {
   }
 
   private updateWaves(dt: number): void {
-    if (this.variant === 'campaign' && this.waveIndex >= WAVES.length) return;
+    const waves = this.activeWaves;
+    if (this.variant === 'campaign' && this.waveIndex >= waves.length) return;
     if (this.waveCooldownTimer > 0) {
       this.waveCooldownTimer -= dt;
       return;
     }
 
-    // Endless waves scale past WAVES.length smoothly
-    const isEndlessExtra = this.waveIndex >= WAVES.length;
-    const baseWave = WAVES[this.waveIndex % WAVES.length];
-    const extraTier = Math.floor(this.waveIndex / WAVES.length);
+    const isEndlessExtra = this.waveIndex >= waves.length;
+    const baseWave = waves[this.waveIndex % waves.length];
+    const extraTier = Math.floor(this.waveIndex / waves.length);
     const waveCount = baseWave.count + extraTier * 3;
     const waveInterval = Math.max(1.35, baseWave.interval * Math.pow(0.9, extraTier));
-    const hpMult = 1 + extraTier * 0.45 + STAGES[this.stage].waveBonus * 0.06;
+    const hpMult = 1 + extraTier * 0.45 + (this.variant === 'campaign' ? (this.levelId - 1) * 0.04 : STAGES[this.stage].waveBonus * 0.06);
 
     this.waveSpawnTimer -= dt;
     if (this.waveSpawnTimer <= 0) {
@@ -1399,14 +1517,14 @@ export class GameEngine {
       } else {
         this.waveIndex++;
         this.spawnedInWave = 0;
-        this.waveCooldownTimer = 4.8;
-        if (this.variant === 'endless' || this.waveIndex < WAVES.length) {
+        this.waveCooldownTimer = 4.6;
+        if (this.variant === 'endless' || this.waveIndex < waves.length) {
           sound.playWaveHorn();
           const label = isEndlessExtra
             ? `∞ Đợt ${this.waveIndex + 1}: Địch mạnh hơn!`
-            : (WAVES[this.waveIndex]?.label ?? `Đợt ${this.waveIndex + 1}!`);
+            : (waves[this.waveIndex]?.label ?? `Đợt ${this.waveIndex + 1}!`);
           this.callbacks.onBanner(label, 2400);
-          this.waveSpawnTimer = 1.5;
+          this.waveSpawnTimer = 1.4;
         }
       }
     }
@@ -1455,19 +1573,24 @@ export class GameEngine {
         p.sprite.rotation = 0;
       }
 
-      p.hpBar.clear();
-      if (p.hp < p.maxHp) {
-        const ratio = Math.max(0, p.hp / p.maxHp);
-        p.hpBar.roundRect(-24, 0, 48, 7, 3);
-        p.hpBar.fill({ color: 0x2a1c12, alpha: 0.72 });
-        p.hpBar.roundRect(-22, 1.5, 44 * ratio, 4, 2);
-        p.hpBar.fill({ color: ratio > 0.45 ? 0x62d95c : 0xf05245 });
+      const roundedHp = Math.round(p.hp);
+      if (roundedHp !== p.lastDrawnHp) {
+        p.lastDrawnHp = roundedHp;
+        p.hpBar.clear();
+        if (p.hp < p.maxHp) {
+          const ratio = Math.max(0, p.hp / p.maxHp);
+          p.hpBar.roundRect(-24, 0, 48, 7, 3);
+          p.hpBar.fill({ color: 0x2a1c12, alpha: 0.72 });
+          p.hpBar.roundRect(-22, 1.5, 44 * ratio, 4, 2);
+          p.hpBar.fill({ color: ratio > 0.45 ? 0x62d95c : 0xf05245 });
+        }
       }
 
       if (p.hp <= 0) {
         const pos = getCellCenter(p.row, p.col);
         this.spawnBurst(pos.x, pos.y - 20, 0x7cb342, 10, 115);
         this.entityLayer.removeChild(p.container);
+        p.container.destroy({ children: true });
         this.plants.splice(i, 1);
         continue;
       }
@@ -1573,7 +1696,11 @@ export class GameEngine {
           }
 
           this.fxLayer.removeChild(pr.sprite);
-          if (pr.shadow) this.shadowLayer.removeChild(pr.shadow);
+          pr.sprite.destroy();
+          if (pr.shadow) {
+            this.shadowLayer.removeChild(pr.shadow);
+            pr.shadow.destroy();
+          }
           this.projectiles.splice(i, 1);
         }
         continue;
@@ -1583,8 +1710,8 @@ export class GameEngine {
       pr.sprite.rotation += dt * (pr.isIce ? 7 : 3);
 
       pr.trailTimer -= dt;
-      if (pr.trailTimer <= 0) {
-        pr.trailTimer = 0.045;
+      if (pr.trailTimer <= 0 && this.particles.length < (this.isMobile ? 45 : 95)) {
+        pr.trailTimer = this.isMobile ? 0.08 : 0.045;
         const trailCol = pr.isIce ? 0x9cf2ff : pr.kind === 'wasabi' ? 0xcaff5c : 0x96ff6b;
         const tGfx = new Graphics();
         tGfx.circle(0, 0, pr.kind === 'wasabi' ? 5.5 : 4.5);
@@ -1633,6 +1760,7 @@ export class GameEngine {
 
       if (hit || pr.colF > COLS + 1.15) {
         this.fxLayer.removeChild(pr.sprite);
+        pr.sprite.destroy();
         this.projectiles.splice(i, 1);
       }
     }
@@ -1659,6 +1787,7 @@ export class GameEngine {
           this.spawnSunOrb(pos.x, pos.y - 38, pos.y + 4, def.sunDrop, true);
         }
         this.entityLayer.removeChild(e.container);
+        e.container.destroy({ children: true });
         this.enemies.splice(i, 1);
         continue;
       }
@@ -1718,14 +1847,18 @@ export class GameEngine {
         e.sprite.tint = e.slowTimer > 0 ? 0x8ae8ff : 0xffffff;
       }
 
-      e.hpBar.clear();
-      if (e.hp < e.maxHp || e.type === 'boss') {
-        const w = e.type === 'boss' ? 76 : e.type === 'tanuki' ? 60 : 50;
-        const ratio = Math.max(0, e.hp / e.maxHp);
-        e.hpBar.roundRect(-w / 2, 0, w, 8, 3);
-        e.hpBar.fill({ color: 0x261515, alpha: 0.82 });
-        e.hpBar.roundRect(-w / 2 + 1.5, 1.5, (w - 3) * ratio, 5, 2);
-        e.hpBar.fill({ color: e.slowTimer > 0 ? 0x52d6ff : 0xff5252 });
+      const roundedHp = Math.round(e.hp) + (e.slowTimer > 0 ? 100000 : 0);
+      if (roundedHp !== e.lastDrawnHp) {
+        e.lastDrawnHp = roundedHp;
+        e.hpBar.clear();
+        if (e.hp < e.maxHp || e.type === 'boss') {
+          const w = e.type === 'boss' ? 76 : e.type === 'tanuki' ? 60 : 50;
+          const ratio = Math.max(0, e.hp / e.maxHp);
+          e.hpBar.roundRect(-w / 2, 0, w, 8, 3);
+          e.hpBar.fill({ color: 0x261515, alpha: 0.82 });
+          e.hpBar.roundRect(-w / 2 + 1.5, 1.5, (w - 3) * ratio, 5, 2);
+          e.hpBar.fill({ color: e.slowTimer > 0 ? 0x52d6ff : 0xff5252 });
+        }
       }
 
       if (e.colF <= -0.05) {
@@ -1747,6 +1880,8 @@ export class GameEngine {
             isNewRecord: rec.isNewRecord,
             waveReached: this.waveIndex + 1,
             sunCollected: this.sunCollected,
+            levelId: this.levelId,
+            hasNextLevel: false,
           });
           this.emitHud();
           return;
@@ -1793,6 +1928,7 @@ export class GameEngine {
         orb.container.alpha = 1 - ease * 0.4;
         if (t >= 1) {
           this.sunLayer.removeChild(orb.container);
+          orb.container.destroy({ children: true });
           this.sunOrbs.splice(i, 1);
         }
         continue;
@@ -1820,6 +1956,7 @@ export class GameEngine {
       }
       if (orb.age >= orb.lifetime) {
         this.sunLayer.removeChild(orb.container);
+        orb.container.destroy({ children: true });
         this.sunOrbs.splice(i, 1);
       }
     }
@@ -1831,6 +1968,7 @@ export class GameEngine {
       pt.life -= dt;
       if (pt.life <= 0) {
         this.fxLayer.removeChild(pt.gfx);
+        pt.gfx.destroy();
         this.particles.splice(i, 1);
         continue;
       }
@@ -1854,6 +1992,7 @@ export class GameEngine {
       ft.life -= dt;
       if (ft.life <= 0) {
         this.fxLayer.removeChild(ft.text);
+        ft.text.destroy();
         this.floatingTexts.splice(i, 1);
         continue;
       }
@@ -1864,6 +2003,7 @@ export class GameEngine {
   }
 
   private emitHud(): void {
+    this.syncTickerFps();
     const cooldownRatios: Record<PlantId, number> = {
       sun: this.cooldowns.sun / PLANTS.sun.cooldown,
       pea: this.cooldowns.pea / PLANTS.pea.cooldown,
@@ -1886,13 +2026,16 @@ export class GameEngine {
       mode: this.mode,
       stage: this.stage,
       variant: this.variant,
+      levelId: this.levelId,
+      unlockedLevel: this.unlockedLevel,
+      availablePlants: this.getAvailablePlants(),
       sun: this.sun,
       score: this.score,
       bestScore: Math.max(this.score, this.getBestScore()),
       kills: this.kills,
       sunCollected: this.sunCollected,
-      wave: this.variant === 'endless' ? this.waveIndex + 1 : Math.min(this.waveIndex + 1, WAVES.length),
-      totalWaves: WAVES.length,
+      wave: this.variant === 'endless' ? this.waveIndex + 1 : Math.min(this.waveIndex + 1, this.activeWaves.length),
+      totalWaves: this.activeWaves.length,
       waveProgress: progress,
       selectedPlant: this.selectedPlant,
       shovelSelected: this.shovelSelected,

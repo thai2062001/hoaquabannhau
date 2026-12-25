@@ -18,7 +18,7 @@
       <div id="game-stage">
         <div id="canvas-container"></div>
 
-        <!-- Top Game HUD (on mobile landscape, seed dock moves cleanly to bottom!) -->
+        <!-- Game HUD (Desktop: top bar; Mobile: clean top bar + RIGHT-SIDE vertical plant shop!) -->
         <header id="hud" class="hud hidden" aria-label="Thanh điều khiển trận đấu">
           <div class="hud-top-row">
             <div class="sun-bank" title="Ánh Nắng (Sun)">
@@ -29,14 +29,14 @@
             <div class="hud-right">
               <div class="wave-panel">
                 <div class="wave-top">
-                  <span id="wave-label">Đợt 1 / 6</span>
-                  <span id="stage-tag" class="stage-tag">🌸 Xuân</span>
+                  <span id="wave-label">Đợt 1 / 3</span>
+                  <span id="stage-tag" class="stage-tag">🌸 V1</span>
                   <span id="renderer-badge" class="renderer-badge">WebGL2</span>
                 </div>
                 <div class="wave-track">
                   <div id="wave-progress" class="wave-fill"></div>
                   <span class="wave-flag" style="left: 50%" title="Đợt lớn">🚩</span>
-                  <span class="wave-flag" style="left: 97%" title="Boss Oni">👹</span>
+                  <span class="wave-flag" style="left: 97%" title="Đợt cuối">👹</span>
                 </div>
               </div>
               <div class="hud-actions">
@@ -49,13 +49,13 @@
             </div>
           </div>
 
-          <div class="seed-dock">
+          <aside class="seed-dock" aria-label="Cửa hàng Hoa Quả">
             <div id="seed-bar" class="seed-bar" role="toolbar" aria-label="Chọn Hoa Quả"></div>
             <button id="shovel-btn" class="tool-btn" type="button" title="Xẻng: Nhổ bỏ cây (phím X)">
               <span class="tool-icon" aria-hidden="true">⛏</span>
               <span class="tool-label">Nhổ</span>
             </button>
-          </div>
+          </aside>
         </header>
 
         <!-- Subtle plant info / merge tip pill -->
@@ -70,23 +70,26 @@
             <div class="title-main-col">
               <div class="title-eyebrow">2.5D Anime Lane Defense • WebGL2</div>
               <h1 class="game-title">Hoa Quả Bắn Nhau</h1>
-              <p class="game-subtitle">9 Hệ Hoa Quả (ghép lên Cấp 3 ★) • 6 Yokai • 4 Mùa Nhật Bản</p>
 
               <div class="variant-row" role="radiogroup" aria-label="Chế độ chơi">
-                <button id="mode-campaign" class="variant-btn active" type="button">⚔ Chiến Dịch</button>
+                <button id="mode-campaign" class="variant-btn active" type="button">⚔ 8 Vòng Mở Khóa</button>
                 <button id="mode-endless" class="variant-btn" type="button">∞ Vô Tận</button>
                 <div class="best-badge">🏆 <strong id="title-best">0</strong></div>
               </div>
 
+              <div id="level-preview" class="level-preview"></div>
+
               <div class="title-actions">
                 <button id="play-btn" class="primary-btn" type="button">Bắt Đầu Chơi</button>
+                <button id="unlock-all-btn" class="ghost-btn" type="button" title="Mở khóa ngay cả 8 vòng và 9 tướng">🔓 Mở tất cả</button>
               </div>
               <p class="title-hint">Chồng 2 cây cùng loại để ghép Cấp 2–3 ★ • Nắng tự thu sau 3 giây</p>
             </div>
 
             <div class="stage-selector-wrap">
-              <div class="stage-selector-label">Chọn màn chơi</div>
-              <div id="stage-selector" class="stage-selector" role="radiogroup" aria-label="Chọn màn chơi"></div>
+              <div id="selector-heading" class="stage-selector-label">Chọn vòng chơi (Mở khóa từng tướng)</div>
+              <div id="level-selector" class="level-selector" role="radiogroup" aria-label="Chọn vòng chơi"></div>
+              <div id="stage-selector" class="stage-selector hidden" role="radiogroup" aria-label="Chọn màn chơi"></div>
             </div>
           </div>
         </section>
@@ -99,7 +102,7 @@
             <div class="modal-actions">
               <button id="resume-btn" class="primary-btn" type="button">Tiếp Tục</button>
               <button id="restart-pause-btn" class="secondary-btn" type="button">Chơi Lại</button>
-              <button id="menu-pause-btn" class="secondary-btn" type="button">Chọn Màn</button>
+              <button id="menu-pause-btn" class="secondary-btn" type="button">Chọn Vòng</button>
             </div>
           </div>
         </section>
@@ -111,6 +114,17 @@
             <h2 id="end-title">Chiến Thắng!</h2>
             <p id="end-desc">Khu vườn hoa anh đào đã an toàn!</p>
             <div id="record-pill" class="record-pill hidden">🏆 KỶ LỤC MỚI!</div>
+
+            <!-- PvZ-style New Plant Unlock Reward Card -->
+            <div id="unlock-card" class="unlock-card hidden">
+              <img id="unlock-img" src="" alt="" />
+              <div class="unlock-info">
+                <span class="unlock-badge">🎉 MỞ KHÓA TƯỚNG MỚI!</span>
+                <strong id="unlock-name"></strong>
+                <small id="unlock-desc"></small>
+              </div>
+            </div>
+
             <div class="stats-grid">
               <div class="stat-box">
                 <span class="stat-label">Tiêu diệt</span>
@@ -126,8 +140,9 @@
               </div>
             </div>
             <div class="modal-actions">
-              <button id="retry-btn" class="primary-btn" type="button">Chơi Lại</button>
-              <button id="menu-end-btn" class="secondary-btn" type="button">Chọn Màn</button>
+              <button id="next-level-btn" class="primary-btn hidden" type="button">Vòng Tiếp Theo →</button>
+              <button id="retry-btn" class="secondary-btn" type="button">Chơi Lại</button>
+              <button id="menu-end-btn" class="secondary-btn" type="button">Chọn Vòng</button>
             </div>
           </div>
         </section>
@@ -142,7 +157,7 @@
             </div>
           </div>
           <h2 id="rotate-title">Xoay Ngang Màn Hình</h2>
-          <p>Hãy xoay ngang điện thoại để sân đấu rộng hơn, nút bấm lớn và dễ thao tác nhất!</p>
+          <p>Hãy xoay ngang điện thoại để sân đấu rộng hơn, thanh mua nằm bên phải gọn gàng và dễ thao tác nhất!</p>
           <div class="rotate-actions">
             <button id="rotate-fullscreen-btn" class="primary-btn" type="button">⛶ Toàn Màn Hình &amp; Xoay Ngang</button>
             <button id="rotate-dismiss-btn" class="secondary-btn" type="button">Vẫn chơi màn hình dọc</button>
