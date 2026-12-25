@@ -1518,11 +1518,47 @@ body {
 .boon-tag {
   font-size: 9px;
   font-weight: 900;
-  letter-spacing: 0.06em;
-  padding: 2px 7px;
+  letter-spacing: 0.05em;
+  padding: 2px 8px;
   border-radius: 999px;
   background: #f8dfb5;
   color: #6b3b09;
+}
+
+.boon-card.tier-lv2 {
+  background: linear-gradient(180deg, #f3fbff 0%, #d9f1ff 100%);
+  border-color: #2196f3;
+  box-shadow: 0 4px 0 rgba(19, 98, 168, 0.72), 0 0 14px rgba(56, 189, 248, 0.28);
+}
+
+.boon-card.tier-lv2 .boon-tag {
+  background: #1d7ed6;
+  color: #ffffff;
+}
+
+.boon-card.tier-lv3 {
+  background: linear-gradient(180deg, #fffdf0 0%, #ffe69a 100%);
+  border-color: #e09100;
+  box-shadow: 0 4px 0 rgba(154, 87, 0, 0.8), 0 0 18px rgba(255, 196, 28, 0.45);
+}
+
+.boon-card.tier-lv3 .boon-tag {
+  background: linear-gradient(90deg, #d95b12 0%, #e6a100 100%);
+  color: #ffffff;
+}
+
+.boon-stars {
+  font-size: 13px;
+  letter-spacing: 2px;
+  color: #d98200;
+  line-height: 1;
+}
+
+.boon-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
 }
 
 .boon-icon {
@@ -1542,6 +1578,88 @@ body {
   font-weight: 700;
   color: var(--ink-soft);
   margin: 0;
+}
+
+.boon-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.reroll-btn {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--wood-dark);
+  background: linear-gradient(180deg, #fffbe2 0%, #ffd970 100%);
+  border: 2.5px solid #b57409;
+  border-radius: 12px;
+  padding: 6px 14px;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(133, 82, 6, 0.65);
+  transition: transform 0.12s ease;
+}
+
+.reroll-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.reroll-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  filter: grayscale(0.45);
+}
+
+.boon-deck-summary {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
+/* Active Upgraded Omikuji Card Deck Strip */
+.active-deck {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 12;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 340px;
+  pointer-events: auto;
+}
+
+.deck-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px;
+  font-size: 13px;
+  font-weight: 900;
+  color: #fffdf7;
+  background: rgba(45, 29, 17, 0.68);
+  border: 1.5px solid rgba(255, 224, 150, 0.65);
+  border-radius: 999px;
+  backdrop-filter: blur(2px);
+}
+
+.deck-pill small {
+  font-size: 10px;
+  color: #ffe27a;
+}
+
+.deck-pill.deck-lv2 {
+  background: rgba(15, 78, 138, 0.78);
+  border-color: #70d6ff;
+}
+
+.deck-pill.deck-max {
+  background: linear-gradient(135deg, rgba(186, 86, 8, 0.88), rgba(217, 146, 0, 0.88));
+  border-color: #fff2a6;
+  box-shadow: 0 0 8px rgba(255, 206, 61, 0.55);
 }
 
 @media (max-width: 960px), (max-height: 540px) {
@@ -1613,9 +1731,38 @@ body {
     font-size: 13px;
   }
 
+  .boon-stars {
+    font-size: 10px;
+  }
+
   .boon-card p {
     font-size: 10.5px;
     line-height: 1.25;
+  }
+
+  .boon-footer {
+    margin-top: 8px;
+  }
+
+  .reroll-btn {
+    font-size: 12px;
+    padding: 4px 10px;
+  }
+
+  .boon-deck-summary {
+    font-size: 10.5px;
+  }
+
+  .active-deck {
+    left: 6px;
+    bottom: 6px;
+    max-width: 240px;
+    gap: 3px;
+  }
+
+  .deck-pill {
+    padding: 1px 5px;
+    font-size: 11px;
   }
 }
 
@@ -1629,5 +1776,9 @@ body {
     text-align: left;
     padding: 10px 12px;
     gap: 10px;
+  }
+
+  .boon-body {
+    align-items: flex-start;
   }
 }

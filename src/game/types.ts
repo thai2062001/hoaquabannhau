@@ -2,7 +2,21 @@ export type PlantId = 'sun' | 'pea' | 'ice' | 'wasabi' | 'mortar' | 'bamboo' | '
 export type EnemyId = 'slime' | 'kappa' | 'beetle' | 'ghost' | 'tanuki' | 'boss';
 export type StageId = 'spring' | 'autumn' | 'night' | 'winter';
 export type PlayVariant = 'campaign' | 'endless';
-export type BoonId = 'ricochet' | 'crit' | 'haste' | 'leech' | 'sakura_rain' | 'golden_sun';
+export type BoonId =
+  | 'ricochet'
+  | 'crit'
+  | 'haste'
+  | 'leech'
+  | 'sakura_rain'
+  | 'golden_sun'
+  | 'pierce_wind'
+  | 'frost_nova'
+  | 'iron_aegis'
+  | 'flame_enchant'
+  | 'lightning_chain'
+  | 'twin_volleys'
+  | 'swift_deploy'
+  | 'katana_mastery';
 
 export type GameMode = 'title' | 'playing' | 'paused' | 'boon' | 'victory' | 'defeat';
 
@@ -10,8 +24,14 @@ export interface BoonDef {
   id: BoonId;
   icon: string;
   name: string;
-  desc: string;
   tag: string;
+  tiers: [string, string, string];
+}
+
+export interface BoonOffer {
+  def: BoonDef;
+  currentLevel: number;
+  nextLevel: number;
 }
 
 export interface StageDef {
@@ -119,8 +139,9 @@ export interface HudSnapshot {
   moveCooldown: number; // 0..1
   spirit: number; // 0..100
   ultAiming: boolean;
-  activeBoons: BoonId[];
-  boonChoices: BoonDef[];
+  boonLevels: Partial<Record<BoonId, number>>;
+  boonOffers: BoonOffer[];
+  boonRerollCost: number;
   speed: 1 | 2;
   muted: boolean;
   bgmEnabled: boolean;

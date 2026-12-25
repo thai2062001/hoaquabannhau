@@ -71,14 +71,21 @@
           </aside>
         </header>
 
-        <!-- Omikuji Roguelike Boon Draft Modal -->
+        <!-- Omikuji Roguelike Boon Draft & Card Upgrade Modal -->
         <section id="boon-overlay" class="overlay hidden" role="dialog" aria-modal="true">
           <div class="boon-modal">
-            <div class="boon-eyebrow">⛩ BÙA ĐỀN THẦN OMIKUJI • CHỌN 1 PHÚC LỢI</div>
+            <div class="boon-eyebrow">⛩ BÙA ĐỀN THẦN OMIKUJI • CHỌN HOẶC NÂNG CẤP THẺ</div>
             <h2>Sức Mạnh Bộc Phát!</h2>
             <div id="boon-grid" class="boon-grid"></div>
+            <div class="boon-footer">
+              <button id="boon-reroll-btn" class="reroll-btn" type="button">🎲 Đổi 3 Thẻ (☀40)</button>
+              <span id="boon-deck-summary" class="boon-deck-summary"></span>
+            </div>
           </div>
         </section>
+
+        <!-- Active Upgraded Omikuji Card Deck Strip -->
+        <div id="active-deck" class="active-deck hidden" aria-label="Thẻ bài đang kích hoạt"></div>
 
         <!-- Subtle plant info / merge tip pill -->
         <div id="plant-tip" class="plant-tip hidden"></div>

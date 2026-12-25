@@ -1,7 +1,7 @@
 import './style.css';
-import { ENEMIES, LEVELS, PLANT_ORDER, PLANTS, STAGE_ORDER, STAGES } from './game/config';
+import { BOONS, ENEMIES, LEVELS, PLANT_ORDER, PLANTS, STAGE_ORDER, STAGES } from './game/config';
 import { GameEngine } from './game/GameEngine';
-import { HudSnapshot, PlantId, StageId } from './game/types';
+import { BoonId, HudSnapshot, PlantId, StageId } from './game/types';
 
 const gameStage = document.getElementById('game-stage')!;
 const canvasContainer = document.getElementById('canvas-container')!;
@@ -22,6 +22,9 @@ const moveCd = document.getElementById('move-cd')!;
 const shovelBtn = document.getElementById('shovel-btn')!;
 const boonOverlay = document.getElementById('boon-overlay')!;
 const boonGrid = document.getElementById('boon-grid')!;
+const boonRerollBtn = document.getElementById('boon-reroll-btn') as HTMLButtonElement;
+const boonDeckSummary = document.getElementById('boon-deck-summary')!;
+const activeDeckEl = document.getElementById('active-deck')!;
 const waveLabel = document.getElementById('wave-label')!;
 const waveProgress = document.getElementById('wave-progress')!;
 const rendererBadge = document.getElementById('renderer-badge')!;
@@ -64,7 +67,9 @@ const rotateOverlay = document.getElementById('rotate-overlay')!;
 const rotateFullscreenBtn = document.getElementById('rotate-fullscreen-btn')!;
 const rotateDismissBtn = document.getElementById('rotate-dismiss-btn')!;
 
+const boonById = new Map(BOONS.map((b) => [b.id, b]));
 let lastSun = -1;
+let lastDeckSig = '';
 let bannerTimeout: number | undefined;
 let portraitDismissed = false;
 
@@ -113,7 +118,7 @@ function buildLevelSelector(engine: GameEngine): void {
     btn.id = `level-${lvl.id}`;
     btn.innerHTML = `
       <span class="level-num">${st.icon} V${lvl.id}</span>
-      <span class="level-sub">${lvl.availablePlants.length} cây</span>
+      <span class="level-sub">${lvl.waves.length} đợt</span>
     `;
     btn.addEventListener('click', () => engine.setLevel(lvl.id));
     levelSelector.appendChild(btn);
@@ -179,7 +184,7 @@ function renderLevelPreview(snap: HudSnapshot): void {
     const st = STAGES[snap.stage];
     levelPreview.innerHTML = `
       <span class="level-preview-pill">${st.icon} <strong>${st.name}</strong></span>
-      <span class="level-preview-pill">• Full 9 tướng • Sóng quái vô tận!</span>
+      <span class="level-preview-pill">• Full 9 tướng • 14 thẻ bài nâng cấp ★3!</span>
     `;
     return;
   }
@@ -188,14 +193,37 @@ function renderLevelPreview(snap: HudSnapshot): void {
   const enemy = ENEMIES[lvl.featuredEnemy];
   const reward = lvl.unlockReward ? PLANTS[lvl.unlockReward] : null;
   levelPreview.innerHTML = `
-    <span class="level-preview-pill"><strong>${lvl.title}</strong></span>
+    <span class="level-preview-pill"><strong>${lvl.title}</strong> (${lvl.waves.length} đợt)</span>
     <span class="level-preview-pill"><img src="${enemy.sprite}" alt="${enemy.name}" /> ${enemy.name}</span>
     ${
       reward
-        ? `<span class="level-preview-pill">🎁 <img src="${reward.sprite}" alt="${reward.name}" /> Mở khóa ${reward.name}</span>`
-        : `<span class="level-preview-pill">👑 Trận Chiến Cuối!</span>`
+        ? `<span class="level-preview-pill">🎁 <img src="${reward.sprite}" alt="${reward.name}" /> Mở ${reward.name}</span>`
+        : `<span class="level-preview-pill">👑 Đại Chiến Cuối!</span>`
     }
   `;
+}
+
+function renderActiveDeck(boonLevels: Partial<Record<BoonId, number>>): void {
+  const entries = Object.entries(boonLevels).filter(([, lv]) => (lv ?? 0) > 0) as Array<[BoonId, number]>;
+  const sig = entries.map(([id, lv]) => `${id}:${lv}`).join('|');
+  if (sig === lastDeckSig) return;
+  lastDeckSig = sig;
+
+  if (entries.length === 0) {
+    activeDeckEl.classList.add('hidden');
+    activeDeckEl.innerHTML = '';
+    return;
+  }
+  activeDeckEl.classList.remove('hidden');
+  activeDeckEl.innerHTML = entries
+    .map(([id, lv]) => {
+      const def = boonById.get(id);
+      if (!def) return '';
+      const tierCls = lv === 3 ? 'deck-max' : lv === 2 ? 'deck-lv2' : '';
+      const desc = def.tiers[Math.min(2, lv - 1)];
+      return `<span class="deck-pill ${tierCls}" title="${def.name} Lv.${lv}: ${desc}">${def.icon}<small>★${lv}</small></span>`;
+    })
+    .join('');
 }
 
 function renderHud(snap: HudSnapshot): void {
@@ -208,7 +236,6 @@ function renderHud(snap: HudSnapshot): void {
   modeCampaignBtn.classList.toggle('active', snap.variant === 'campaign');
   modeEndlessBtn.classList.toggle('active', snap.variant === 'endless');
 
-  // Toggle between 8-Level Grid (Campaign) and 4-Season Picker (Endless)
   levelSelector.classList.toggle('hidden', snap.variant !== 'campaign');
   stageSelector.classList.toggle('hidden', snap.variant !== 'endless');
   unlockAllBtn.classList.toggle('hidden', snap.variant !== 'campaign' || snap.unlockedLevel >= LEVELS.length);
@@ -226,7 +253,7 @@ function renderHud(snap: HudSnapshot): void {
     btn.classList.toggle('active', snap.levelId === lvl.id);
     const sub = btn.querySelector('.level-sub') as HTMLElement;
     if (sub) {
-      sub.textContent = locked ? '🔒 Khóa' : `${lvl.availablePlants.length} cây`;
+      sub.textContent = locked ? '🔒 Khóa' : `${lvl.waves.length} đợt`;
     }
   }
 
@@ -243,6 +270,7 @@ function renderHud(snap: HudSnapshot): void {
   if (snap.mode === 'title') {
     hud.classList.add('hidden');
     plantTip.classList.add('hidden');
+    activeDeckEl.classList.add('hidden');
     boonOverlay.classList.add('hidden');
     gameStage.classList.remove('ult-active');
     titleOverlay.classList.remove('hidden');
@@ -259,27 +287,53 @@ function renderHud(snap: HudSnapshot): void {
     endOverlay.classList.add('hidden');
   }
 
-  // Render Omikuji Boon Draft cards when entering 'boon' mode
-  if (snap.mode === 'boon' && snap.boonChoices.length > 0 && boonGrid.dataset.rendered !== snap.boonChoices.map((b) => b.id).join(',')) {
-    boonGrid.dataset.rendered = snap.boonChoices.map((b) => b.id).join(',');
-    boonGrid.innerHTML = '';
-    for (const b of snap.boonChoices) {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'boon-card';
-      card.id = `boon-${b.id}`;
-      card.innerHTML = `
-        <span class="boon-tag">${b.tag}</span>
-        <span class="boon-icon">${b.icon}</span>
-        <strong>${b.name}</strong>
-        <p>${b.desc}</p>
-      `;
-      card.addEventListener('click', () => {
-        boonGrid.dataset.rendered = '';
-        activeEngine?.chooseBoon(b.id);
-      });
-      boonGrid.appendChild(card);
+  renderActiveDeck(snap.boonLevels);
+
+  // Render Upgradeable Omikuji Boon Draft Cards + Reroll Button
+  if (snap.mode === 'boon' && snap.boonOffers.length > 0) {
+    const offerSig = snap.boonOffers.map((o) => `${o.def.id}:${o.nextLevel}`).join(',');
+    if (boonGrid.dataset.rendered !== offerSig) {
+      boonGrid.dataset.rendered = offerSig;
+      boonGrid.innerHTML = '';
+      for (const offer of snap.boonOffers) {
+        const { def, currentLevel, nextLevel } = offer;
+        const isMaxUpgrade = nextLevel === 3;
+        const isUpgrade = currentLevel > 0;
+        const tierClass = isMaxUpgrade ? 'tier-lv3' : isUpgrade ? 'tier-lv2' : 'tier-new';
+        const statusBadge = isMaxUpgrade
+          ? '👑 ĐỘT PHÁ ★3 MAX'
+          : isUpgrade
+            ? `⬆ NÂNG CẤP Lv.${currentLevel} → Lv.${nextLevel}`
+            : `✨ THẺ MỚI • ${def.tag}`;
+        const stars = '★'.repeat(nextLevel) + '☆'.repeat(3 - nextLevel);
+        const tierDesc = def.tiers[Math.min(2, nextLevel - 1)];
+
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `boon-card ${tierClass}`;
+        card.id = `boon-${def.id}`;
+        card.innerHTML = `
+          <span class="boon-tag">${statusBadge}</span>
+          <span class="boon-icon">${def.icon}</span>
+          <div class="boon-body">
+            <strong>${def.name}</strong>
+            <div class="boon-stars" aria-label="Bậc ${nextLevel} trên 3">${stars}</div>
+            <p>${tierDesc}</p>
+          </div>
+        `;
+        card.addEventListener('click', () => {
+          boonGrid.dataset.rendered = '';
+          activeEngine?.chooseBoon(def.id);
+        });
+        boonGrid.appendChild(card);
+      }
     }
+
+    const ownedCount = Object.values(snap.boonLevels).filter((lv) => (lv ?? 0) > 0).length;
+    const totalStars = Object.values(snap.boonLevels).reduce((acc, lv) => acc + (lv ?? 0), 0);
+    boonDeckSummary.textContent = `Bộ bài: ${ownedCount} thẻ • ${totalStars}★ • Kho: ☀${snap.sun}`;
+    boonRerollBtn.textContent = `🎲 Đổi 3 Thẻ (☀${snap.boonRerollCost})`;
+    boonRerollBtn.disabled = snap.sun < snap.boonRerollCost;
   }
 
   if (snap.sun !== lastSun) {
@@ -398,6 +452,7 @@ async function bootstrap(): Promise<void> {
   ultBtn.addEventListener('click', () => engine.triggerUltimate());
   moveBtn.addEventListener('click', () => engine.toggleMove());
   shovelBtn.addEventListener('click', () => engine.toggleShovel());
+  boonRerollBtn.addEventListener('click', () => engine.rerollBoons());
   speedBtn.addEventListener('click', () => engine.toggleSpeed());
   bgmBtn.addEventListener('click', () => engine.toggleBgm());
   muteBtn.addEventListener('click', () => engine.toggleMute());

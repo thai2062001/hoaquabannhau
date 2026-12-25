@@ -1,47 +1,161 @@
 import { BoonDef, EnemyDef, EnemyId, LevelDef, PlantDef, PlantId, StageDef, StageId, WaveSpawn } from './types';
 
+export const MAX_BOON_LEVEL = 3;
+
 export const BOONS: BoonDef[] = [
   {
     id: 'ricochet',
     icon: '🎯',
-    name: 'Đạn Nảy Liên Hoàn',
-    desc: 'Đạn bắn thẳng trúng địch sẽ nảy sang 1 Yokai ở làn kế bên (70% sát thương)!',
+    name: 'Tên Nảy Liên Hoàn',
     tag: 'COMBO',
+    tiers: [
+      'Đạn trúng địch bật nảy theo vòng cung sang 1 Yokai kế bên (70% ST).',
+      'Nảy sang tối đa 2 mục tiêu liên tiếp (85% ST) kèm tia chớp nhanh!',
+      'CỰC Ý: Nảy chuỗi 3 mục tiêu (100% ST) + hất lùi mạnh mọi mục tiêu!',
+    ],
   },
   {
     id: 'crit',
     icon: '⚡',
     name: 'Kiếm Khí Chí Mạng',
-    desc: '+28% tỉ lệ bạo kích gây 1.85× sát thương kèm chớp vàng anime!',
-    tag: 'SÁT THƯƠNG',
+    tag: 'BẠO KÍCH',
+    tiers: [
+      '+25% tỉ lệ Bạo Kích gây 1.75× sát thương kèm chớp vàng anime!',
+      '+42% tỉ lệ Bạo Kích gây 2.0× sát thương + rung giật chấn động!',
+      'CỰC Ý: +62% Bạo Kích gây 2.35× sát thương & nạp thêm +4% Linh Lực!',
+    ],
   },
   {
     id: 'haste',
     icon: '🌪',
     name: 'Thần Phong Tốc Chiến',
-    desc: 'Toàn bộ đội hình tăng +22% tốc độ đánh và tạo ánh nắng!',
     tag: 'TỐC ĐỘ',
+    tiers: [
+      'Toàn đội hình tăng +20% tốc đánh và tốc độ tạo Ánh Nắng!',
+      'Toàn đội hình tăng +40% tốc đánh và tốc độ tạo Ánh Nắng!',
+      'CỰC Ý: Toàn đội hình tăng +65% tốc đánh, bắn như bão táp!',
+    ],
   },
   {
-    id: 'leech',
-    icon: '💖',
-    name: 'Hút Linh Lực',
-    desc: 'Hạ Yokai hồi 18 máu cho đồng đội yếu nhất & nạp thêm +8% Linh Lực!',
-    tag: 'SINH TỒN',
+    id: 'pierce_wind',
+    icon: '🍃',
+    name: 'Tên Xuyên Phong',
+    tag: 'XUYÊN THẤU',
+    tiers: [
+      'Tên Matcha & Song Pháo xuyên thêm +1 Yokai phía sau (80% ST).',
+      'Đạn xuyên thêm +2 Yokai trên cùng hàng (90% ST)!',
+      'CỰC Ý: Đạn xuyên +3 Yokai (100% ST) kèm gió cắt đẩy lùi cả hàng!',
+    ],
+  },
+  {
+    id: 'twin_volleys',
+    icon: '🏹',
+    name: 'Song Tiễn Liên Xạ',
+    tag: 'ĐA TIỄN',
+    tiers: [
+      '30% tỉ lệ bắn thêm 1 mũi tên/tinh thể phụ bay song song cực lực!',
+      '55% tỉ lệ bắn thêm 1 đạn phụ (85% ST) cho mọi xạ thủ & pháp sư!',
+      'CỰC Ý: 90% tỉ lệ bắn thêm đạn đôi liên hoàn như mưa tên!',
+    ],
+  },
+  {
+    id: 'flame_enchant',
+    icon: '🔥',
+    name: 'Hỏa Phù Gia Trì',
+    tag: 'NGUYÊN TỐ',
+    tiers: [
+      'Mỗi phát bắn thứ 4 hóa Đạn Lửa (+40% ST) & kích 🔥 TAN CHẢY!',
+      'Mỗi phát bắn thứ 3 hóa Đạn Lửa (+65% ST) & nổ lan nhỏ!',
+      'CỰC Ý: Mỗi phát bắn thứ 2 hóa Đạn Lửa (+95% ST) & kích Tan Chảy liên tục!',
+    ],
+  },
+  {
+    id: 'frost_nova',
+    icon: '❄️',
+    name: 'Hàn Băng Kết Giới',
+    tag: 'KHỐNG CHẾ',
+    tiers: [
+      'Hạ Yokai dính Băng sẽ nổ vòng băng làm chậm địch quanh 1.5 ô!',
+      'Vòng băng gây thêm 65 ST & đóng băng cứng 1.1 giây mọi địch gần đó!',
+      'CỰC Ý: Vòng băng nổ 120 ST, đóng băng 1.8 giây & làm chậm cả 3 hàng!',
+    ],
+  },
+  {
+    id: 'lightning_chain',
+    icon: '🌩',
+    name: 'Lôi Thần Giáng Thế',
+    tag: 'TRIỆU HỒI',
+    tiers: [
+      'Mỗi 6.5 giây giáng Thiên Lôi (110 ST) vào Yokai máu cao nhất!',
+      'Mỗi 5.0 giây giáng Thiên Lôi (165 ST) & giật lan 2 địch gần bên!',
+      'CỰC Ý: Mỗi 3.6 giây giáng Song Lôi (230 ST) lan 3 địch + choáng nhẹ!',
+    ],
   },
   {
     id: 'sakura_rain',
     icon: '🌸',
     name: 'Mưa Pháo Anh Đào',
-    desc: 'Mỗi 7 giây tự triệu hồi 2 quả pháo anh đào rơi từ trời nổ lan!',
     tag: 'TRIỆU HỒI',
+    tiers: [
+      'Mỗi 7 giây triệu hồi 2 pháo hoa Anh Đào nổ lan & đánh dấu Phấn Hoa!',
+      'Mỗi 5.5 giây triệu hồi 3 pháo hoa Anh Đào (105 ST) phủ rộng sân!',
+      'CỰC Ý: Mỗi 4.2 giây giáng 5 pháo hoa Anh Đào (145 ST) bùng nổ toàn sân!',
+    ],
+  },
+  {
+    id: 'iron_aegis',
+    icon: '🛡',
+    name: 'Giáp Thần Bất Hoại',
+    tag: 'PHÒNG THỦ',
+    tiers: [
+      '+35% Máu tối đa cho cả đội & hồi ngay 35% máu hiện tại!',
+      '+70% Máu tối đa & phản 35 ST/giây khi Yokai cắn Hiệp Sĩ Hạt Dẻ!',
+      'CỰC Ý: +115% Máu tối đa & phản 75 ST/giây kèm đẩy lùi Yokai!',
+    ],
+  },
+  {
+    id: 'leech',
+    icon: '💖',
+    name: 'Hút Linh Lực',
+    tag: 'SINH TỒN',
+    tiers: [
+      'Hạ Yokai hồi 20 máu cho đồng đội yếu nhất & +7% Linh Lực!',
+      'Hạ Yokai hồi 36 máu cho 2 đồng đội yếu nhất & +11% Linh Lực!',
+      'CỰC Ý: Hạ Yokai hồi 55 máu toàn hàng gần nhất & +16% Linh Lực!',
+    ],
   },
   {
     id: 'golden_sun',
     icon: '☀',
     name: 'Bội Thu Ánh Nắng',
-    desc: 'Nhận ngay +100 nắng và mỗi cầu nắng rơi được cộng thêm +15!',
     tag: 'KINH TẾ',
+    tiers: [
+      'Nhận ngay +100 ☀ và mỗi Mặt Trời thu được cộng thêm +15 ☀!',
+      'Nhận ngay +150 ☀ và mỗi Mặt Trời thu được cộng thêm +30 ☀!',
+      'CỰC Ý: Nhận ngay +225 ☀ và mỗi Mặt Trời cộng thêm +50 ☀!',
+    ],
+  },
+  {
+    id: 'swift_deploy',
+    icon: '📜',
+    name: 'Ấn Triệu Hồi Thần Tốc',
+    tag: 'CHIẾN THUẬT',
+    tiers: [
+      'Giảm 25% hồi chiêu đặt tướng & giảm 30% hồi chiêu nút ⇄ Đổi!',
+      'Giảm 42% hồi chiêu đặt tướng & 50% hồi chiêu nút ⇄ Đổi!',
+      'CỰC Ý: Giảm 58% hồi chiêu đặt tướng & ⇄ Đổi gần như tức thì!',
+    ],
+  },
+  {
+    id: 'katana_mastery',
+    icon: '⚔️',
+    name: 'Kiếm Đạo Cực Ý',
+    tag: 'TUYỆT CHIÊU',
+    tiers: [
+      'Nạp Linh Lực nhanh +35% & Nhất Kiếm Anh Đào tăng lên 460 ST!',
+      'Nạp Linh Lực nhanh +70% & Nhất Kiếm Anh Đào tăng lên 620 ST + rộng hơn!',
+      'CỰC Ý: Nạp Linh Lực +110% & Nhất Kiếm Anh Đào chém 850 ST càn quét sân!',
+    ],
   },
 ];
 
@@ -424,7 +538,7 @@ export const WAVES: WaveSpawn[] = [
   { enemy: 'boss', count: 2, interval: 7.5, mix: ['tanuki', 'kappa'], label: 'Đợt cuối: Boss Bí Ngô Oni!' },
 ];
 
-/** Classic Plants vs. Zombies style 8-Level Campaign — each level introduces a new Yokai & unlocks a new Plant! */
+/** Extended 8-Level Anime Campaign (5 to 8 rich waves per level so players build & upgrade Omikuji decks to Lv.3!) */
 export const LEVELS: LevelDef[] = [
   {
     id: 1,
@@ -436,9 +550,11 @@ export const LEVELS: LevelDef[] = [
     unlockReward: 'wall',
     startingSun: 175,
     waves: [
-      { enemy: 'slime', count: 4, interval: 4.0, label: 'Đợt 1: Slime Oni tiến vào!' },
-      { enemy: 'slime', count: 5, interval: 3.2, label: 'Đợt 2: Đàn Slime đông hơn!' },
-      { enemy: 'slime', count: 6, interval: 2.6, label: 'Đợt cuối: Bảo vệ khu vườn!' },
+      { enemy: 'slime', count: 5, interval: 4.1, label: 'Đợt 1: Slime Oni tiến vào khu vườn!' },
+      { enemy: 'slime', count: 6, interval: 3.5, label: 'Đợt 2: Đàn Slime kéo đến đông hơn!' },
+      { enemy: 'slime', count: 8, interval: 3.0, label: 'Đợt 3: Cờ đỏ — Ghép tướng & nâng thẻ bài!' },
+      { enemy: 'slime', count: 9, interval: 2.6, label: 'Đợt 4: Làn sóng Slime tràn 5 hàng!' },
+      { enemy: 'slime', count: 11, interval: 2.2, label: 'Đợt cuối: Bảo vệ Đền Anh Đào!' },
     ],
   },
   {
@@ -451,9 +567,11 @@ export const LEVELS: LevelDef[] = [
     unlockReward: 'ice',
     startingSun: 175,
     waves: [
-      { enemy: 'slime', count: 4, interval: 3.6, label: 'Đợt 1: Slime Oni mở đường!' },
-      { enemy: 'kappa', count: 4, interval: 3.3, mix: ['slime'], label: 'Đợt 2: Quái mới — Kappa Ninja!' },
-      { enemy: 'kappa', count: 6, interval: 2.7, mix: ['slime'], label: 'Đợt cuối: Bão Kappa tốc độ!' },
+      { enemy: 'slime', count: 5, interval: 3.8, label: 'Đợt 1: Slime Oni mở đường!' },
+      { enemy: 'kappa', count: 5, interval: 3.4, mix: ['slime'], label: 'Đợt 2: Quái mới — Kappa Ninja tốc độ!' },
+      { enemy: 'kappa', count: 7, interval: 2.9, mix: ['slime'], label: 'Đợt 3: Hiệp Sĩ Hạt Dẻ chặn tuyến đầu!' },
+      { enemy: 'kappa', count: 8, interval: 2.5, mix: ['slime'], label: 'Đợt 4: Đột kích liên hoàn!' },
+      { enemy: 'kappa', count: 10, interval: 2.2, mix: ['slime'], label: 'Đợt cuối: Bão Kappa đại náo!' },
     ],
   },
   {
@@ -464,12 +582,14 @@ export const LEVELS: LevelDef[] = [
     availablePlants: ['sun', 'pea', 'wall', 'ice'],
     featuredEnemy: 'beetle',
     unlockReward: 'bamboo',
-    startingSun: 175,
+    startingSun: 200,
     waves: [
-      { enemy: 'slime', count: 4, interval: 3.5, label: 'Đợt 1: Lá đỏ mùa thu!' },
-      { enemy: 'beetle', count: 3, interval: 3.8, mix: ['slime'], label: 'Đợt 2: Quái mới — Bọ Giáp Samurai!' },
-      { enemy: 'beetle', count: 5, interval: 3.1, mix: ['kappa'], label: 'Đợt 3: Cận vệ bọc thép!' },
-      { enemy: 'beetle', count: 6, interval: 2.8, mix: ['kappa', 'slime'], label: 'Đợt cuối: Phá vỡ lớp giáp!' },
+      { enemy: 'slime', count: 5, interval: 3.6, label: 'Đợt 1: Lá đỏ mùa thu rơi!' },
+      { enemy: 'kappa', count: 6, interval: 3.2, mix: ['slime'], label: 'Đợt 2: Tiền quân Kappa!' },
+      { enemy: 'beetle', count: 4, interval: 3.8, mix: ['slime'], label: 'Đợt 3: Quái mới — Bọ Giáp Samurai!' },
+      { enemy: 'beetle', count: 6, interval: 3.2, mix: ['kappa'], label: 'Đợt 4: Pháp Sư Yuzu làm chậm giáp sắt!' },
+      { enemy: 'beetle', count: 7, interval: 2.8, mix: ['kappa', 'slime'], label: 'Đợt 5: Cận vệ bọc thép tràn vào!' },
+      { enemy: 'beetle', count: 9, interval: 2.4, mix: ['kappa', 'slime'], label: 'Đợt cuối: Phá tan đội hình Samurai!' },
     ],
   },
   {
@@ -482,10 +602,12 @@ export const LEVELS: LevelDef[] = [
     unlockReward: 'chili',
     startingSun: 200,
     waves: [
-      { enemy: 'kappa', count: 5, interval: 3.2, label: 'Đợt 1: Kappa tập kích!' },
-      { enemy: 'beetle', count: 5, interval: 3.2, mix: ['kappa'], label: 'Đợt 2: Thương Sĩ Trúc xuyên giáp!' },
-      { enemy: 'beetle', count: 6, interval: 2.7, mix: ['slime', 'kappa'], label: 'Đợt 3: Đợt tấn công lớn!' },
-      { enemy: 'beetle', count: 7, interval: 2.5, mix: ['kappa'], label: 'Đợt cuối: Giữ vững phòng tuyến!' },
+      { enemy: 'kappa', count: 6, interval: 3.4, mix: ['slime'], label: 'Đợt 1: Kappa tập kích mùa thu!' },
+      { enemy: 'beetle', count: 5, interval: 3.4, mix: ['kappa'], label: 'Đợt 2: Thương Sĩ Trúc xuyên giáp + Vỡ Băng!' },
+      { enemy: 'beetle', count: 6, interval: 2.9, mix: ['slime', 'kappa'], label: 'Đợt 3: Đợt tấn công quy mô lớn!' },
+      { enemy: 'kappa', count: 9, interval: 2.4, mix: ['beetle'], label: 'Đợt 4: Làn sóng Ninja tốc hành!' },
+      { enemy: 'beetle', count: 8, interval: 2.6, mix: ['kappa'], label: 'Đợt 5: Chiến tuyến rực lửa!' },
+      { enemy: 'beetle', count: 10, interval: 2.2, mix: ['kappa', 'slime'], label: 'Đợt cuối: Tổng tiến công lá đỏ!' },
     ],
   },
   {
@@ -498,10 +620,13 @@ export const LEVELS: LevelDef[] = [
     unlockReward: 'mortar',
     startingSun: 225,
     waves: [
-      { enemy: 'slime', count: 5, interval: 3.4, label: 'Đợt 1: Đêm trăng đình cổ!' },
-      { enemy: 'ghost', count: 4, interval: 3.3, mix: ['slime'], label: 'Đợt 2: Quái mới — Ma Lồng Đèn bay!' },
-      { enemy: 'ghost', count: 6, interval: 2.8, mix: ['kappa'], label: 'Đợt 3: Bóng ma rực sáng!' },
-      { enemy: 'ghost', count: 6, interval: 2.6, mix: ['beetle'], label: 'Đợt cuối: Dùng Vu Nữ Hỏa Ớt dọn sân!' },
+      { enemy: 'slime', count: 6, interval: 3.4, label: 'Đợt 1: Đêm trăng đình cổ!' },
+      { enemy: 'ghost', count: 5, interval: 3.4, mix: ['slime'], label: 'Đợt 2: Quái mới — Ma Lồng Đèn bay!' },
+      { enemy: 'ghost', count: 6, interval: 3.0, mix: ['kappa'], label: 'Đợt 3: Bóng ma lập lòe giữa đêm!' },
+      { enemy: 'beetle', count: 6, interval: 3.1, mix: ['ghost'], label: 'Đợt 4: Samurai kết hợp Ma Lồng Đèn!' },
+      { enemy: 'ghost', count: 8, interval: 2.6, mix: ['kappa'], label: 'Đợt 5: Combo Băng + Vu Nữ Hỏa Ớt!' },
+      { enemy: 'ghost', count: 9, interval: 2.4, mix: ['beetle'], label: 'Đợt 6: Bầy ma áp sát hiên gỗ!' },
+      { enemy: 'ghost', count: 11, interval: 2.1, mix: ['beetle', 'kappa'], label: 'Đợt cuối: Thanh tẩy đêm trăng!' },
     ],
   },
   {
@@ -514,10 +639,13 @@ export const LEVELS: LevelDef[] = [
     unlockReward: 'lotus',
     startingSun: 225,
     waves: [
-      { enemy: 'ghost', count: 5, interval: 3.1, label: 'Đợt 1: Ma Lồng Đèn tuần tra!' },
-      { enemy: 'tanuki', count: 3, interval: 3.9, mix: ['ghost'], label: 'Đợt 2: Quái mới — Tanuki Trống Taiko!' },
-      { enemy: 'tanuki', count: 5, interval: 3.2, mix: ['beetle'], label: 'Đợt 3: Pháo Hoa Anh Đào nổ lan!' },
-      { enemy: 'tanuki', count: 6, interval: 2.9, mix: ['ghost', 'kappa'], label: 'Đợt cuối: Trống trận vang rền!' },
+      { enemy: 'ghost', count: 6, interval: 3.2, mix: ['slime'], label: 'Đợt 1: Ma Lồng Đèn tuần tra!' },
+      { enemy: 'tanuki', count: 3, interval: 4.1, mix: ['ghost'], label: 'Đợt 2: Quái mới — Tanuki Trống Taiko!' },
+      { enemy: 'tanuki', count: 5, interval: 3.4, mix: ['beetle'], label: 'Đợt 3: Pháo Hoa Anh Đào + Bão Phấn Hoa!' },
+      { enemy: 'ghost', count: 8, interval: 2.7, mix: ['tanuki'], label: 'Đợt 4: Không kích bóng ma!' },
+      { enemy: 'tanuki', count: 6, interval: 3.0, mix: ['beetle', 'kappa'], label: 'Đợt 5: Đội trống trận hạng nặng!' },
+      { enemy: 'tanuki', count: 7, interval: 2.7, mix: ['ghost', 'beetle'], label: 'Đợt 6: Phòng tuyến căng như dây đàn!' },
+      { enemy: 'tanuki', count: 9, interval: 2.4, mix: ['ghost', 'kappa'], label: 'Đợt cuối: Trống trận vang rền!' },
     ],
   },
   {
@@ -528,13 +656,16 @@ export const LEVELS: LevelDef[] = [
     availablePlants: ['sun', 'pea', 'wall', 'ice', 'bamboo', 'chili', 'mortar', 'lotus'],
     featuredEnemy: 'tanuki',
     unlockReward: 'wasabi',
-    startingSun: 225,
+    startingSun: 250,
     waves: [
-      { enemy: 'kappa', count: 6, interval: 2.9, mix: ['slime'], label: 'Đợt 1: Bão tuyết kéo đến!' },
-      { enemy: 'ghost', count: 6, interval: 2.8, mix: ['beetle'], label: 'Đợt 2: Vu Nữ Sen Vàng hồi máu 3×3!' },
-      { enemy: 'tanuki', count: 5, interval: 3.1, mix: ['ghost'], label: 'Đợt 3: Binh đoàn mùa đông!' },
-      { enemy: 'tanuki', count: 6, interval: 2.7, mix: ['beetle', 'kappa'], label: 'Đợt 4: Đợt tấn công lớn!' },
-      { enemy: 'tanuki', count: 7, interval: 2.5, mix: ['ghost', 'beetle'], label: 'Đợt cuối: Mở khóa Xạ Thủ Song Pháo!' },
+      { enemy: 'kappa', count: 6, interval: 3.1, mix: ['slime'], label: 'Đợt 1: Bão tuyết kéo đến!' },
+      { enemy: 'ghost', count: 6, interval: 3.0, mix: ['beetle'], label: 'Đợt 2: Vu Nữ Sen Vàng hồi máu 3×3!' },
+      { enemy: 'tanuki', count: 5, interval: 3.3, mix: ['ghost'], label: 'Đợt 3: Binh đoàn mùa đông!' },
+      { enemy: 'beetle', count: 8, interval: 2.7, mix: ['kappa', 'ghost'], label: 'Đợt 4: Thiết giáp hành quân trong tuyết!' },
+      { enemy: 'tanuki', count: 6, interval: 2.9, mix: ['beetle', 'kappa'], label: 'Đợt 5: Đợt công thành dữ dội!' },
+      { enemy: 'ghost', count: 9, interval: 2.4, mix: ['tanuki'], label: 'Đợt 6: Bão Ma Lồng Đèn!' },
+      { enemy: 'tanuki', count: 8, interval: 2.5, mix: ['ghost', 'beetle'], label: 'Đợt 7: Thử thách cuối trước khi mở Song Pháo!' },
+      { enemy: 'tanuki', count: 10, interval: 2.2, mix: ['ghost', 'beetle', 'kappa'], label: 'Đợt cuối: Đại quân tuyết trắng!' },
     ],
   },
   {
@@ -544,13 +675,16 @@ export const LEVELS: LevelDef[] = [
     shortTitle: 'V8',
     availablePlants: ['sun', 'pea', 'wall', 'ice', 'bamboo', 'chili', 'mortar', 'lotus', 'wasabi'],
     featuredEnemy: 'boss',
-    startingSun: 250,
+    startingSun: 275,
     waves: [
-      { enemy: 'kappa', count: 6, interval: 2.8, mix: ['slime'], label: 'Đợt 1: Tiền trạm của Boss!' },
-      { enemy: 'beetle', count: 5, interval: 3.0, mix: ['ghost'], label: 'Đợt 2: Xạ Thủ Song Pháo khai hỏa!' },
-      { enemy: 'tanuki', count: 5, interval: 3.1, mix: ['kappa', 'ghost'], label: 'Đợt 3: Tổng tấn công!' },
-      { enemy: 'boss', count: 1, interval: 6.0, mix: ['tanuki', 'beetle'], label: 'Đợt 4: 👹 Boss Bí Ngô Oni xuất trận!' },
-      { enemy: 'boss', count: 2, interval: 7.2, mix: ['tanuki', 'ghost'], label: 'Đợt cuối: 👹 ĐẠI CHIẾN SONG BOSS!' },
+      { enemy: 'kappa', count: 7, interval: 2.9, mix: ['slime'], label: 'Đợt 1: Tiền trạm của Boss!' },
+      { enemy: 'beetle', count: 6, interval: 3.0, mix: ['ghost'], label: 'Đợt 2: Xạ Thủ Song Pháo khai hỏa!' },
+      { enemy: 'tanuki', count: 5, interval: 3.2, mix: ['kappa', 'ghost'], label: 'Đợt 3: Binh đoàn Yokai tinh nhuệ!' },
+      { enemy: 'ghost', count: 9, interval: 2.4, mix: ['beetle', 'tanuki'], label: 'Đợt 4: Phá vòng vây bóng đêm!' },
+      { enemy: 'boss', count: 1, interval: 6.5, mix: ['beetle', 'kappa'], label: 'Đợt 5: 👹 Tiền Phong Boss Bí Ngô Oni!' },
+      { enemy: 'tanuki', count: 8, interval: 2.6, mix: ['ghost', 'beetle'], label: 'Đợt 6: Đội hộ vệ hạng nặng!' },
+      { enemy: 'boss', count: 1, interval: 6.0, mix: ['tanuki', 'ghost'], label: 'Đợt 7: 👹 Boss Tái Xuất — Giữ vững đội hình!' },
+      { enemy: 'boss', count: 2, interval: 7.5, mix: ['tanuki', 'ghost', 'beetle'], label: 'Đợt cuối: 👹 ĐẠI CHIẾN SONG BOSS TỐI THƯỢNG!' },
     ],
   },
 ];
