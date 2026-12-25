@@ -20,7 +20,7 @@
           <div class="hud-left">
             <div class="sun-bank" title="Ánh Nắng (Sun)">
               <span class="sun-icon" aria-hidden="true">☀</span>
-              <span id="sun-value">150</span>
+              <span id="sun-value">175</span>
             </div>
             <div id="seed-bar" class="seed-bar" role="toolbar" aria-label="Chọn Hoa Quả"></div>
             <button id="shovel-btn" class="tool-btn" type="button" title="Xẻng: Nhổ bỏ cây (phím X)">
@@ -44,11 +44,15 @@
             </div>
             <div class="hud-actions">
               <button id="speed-btn" class="icon-btn" type="button" title="Tốc độ x1 / x2">1x</button>
-              <button id="mute-btn" class="icon-btn" type="button" title="Bật/Tắt âm thanh">🔊</button>
+              <button id="bgm-btn" class="icon-btn active" type="button" title="Bật/Tắt nhạc nền">🎵</button>
+              <button id="mute-btn" class="icon-btn" type="button" title="Bật/Tắt toàn bộ âm thanh">🔊</button>
               <button id="pause-btn" class="icon-btn" type="button" title="Tạm dừng">⏸</button>
             </div>
           </div>
         </header>
+
+        <!-- Bottom subtle plant info / merge tip pill -->
+        <div id="plant-tip" class="plant-tip hidden"></div>
 
         <!-- Dynamic Wave Banner -->
         <div id="banner" class="banner hidden" role="status" aria-live="polite"></div>
@@ -57,18 +61,24 @@
         <section id="title-overlay" class="overlay title-overlay">
           <div class="title-card">
             <div class="title-eyebrow">2.5D Anime Lane Defense • PixiJS WebGL2</div>
-            <h1 class="game-title">Hoa Quả<br />Bắn Nhau</h1>
-            <p class="game-subtitle">Bảo vệ khu vườn khỏi binh đoàn Slime Oni, Bọ Giáp Samurai và Boss Bí Ngô!</p>
+            <h1 class="game-title">Hoa Quả Bắn Nhau</h1>
+            <p class="game-subtitle">9 Hệ Hoa Quả (ghép lên Cấp 3 ★) • 6 Yokai • 4 Mùa Nhật Bản</p>
 
             <div class="stage-selector-wrap">
               <div class="stage-selector-label">Chọn màn chơi</div>
               <div id="stage-selector" class="stage-selector" role="radiogroup" aria-label="Chọn màn chơi"></div>
             </div>
 
+            <div class="variant-row" role="radiogroup" aria-label="Chế độ chơi">
+              <button id="mode-campaign" class="variant-btn active" type="button">⚔ Chiến Dịch (6 Đợt)</button>
+              <button id="mode-endless" class="variant-btn" type="button">∞ Vô Tận</button>
+              <div class="best-badge">🏆 Kỷ lục: <strong id="title-best">0</strong></div>
+            </div>
+
             <div class="title-actions">
               <button id="play-btn" class="primary-btn" type="button">Bắt Đầu Chơi</button>
             </div>
-            <p class="title-hint">Nhấp thu thập ☀ Ánh Nắng • Phím 1–7 chọn cây • X nhổ cây</p>
+            <p class="title-hint">Chồng 2 cây cùng loại để ghép Cấp 2–3 ★ • Phím 1–9 chọn cây • X nhổ cây</p>
           </div>
         </section>
 
@@ -91,6 +101,7 @@
             <div id="end-emoji" class="end-emoji" aria-hidden="true">🌸</div>
             <h2 id="end-title">Chiến Thắng!</h2>
             <p id="end-desc">Khu vườn hoa anh đào đã an toàn!</p>
+            <div id="record-pill" class="record-pill hidden">🏆 KỶ LỤC MỚI!</div>
             <div class="stats-grid">
               <div class="stat-box">
                 <span class="stat-label">Tiêu diệt</span>
@@ -101,8 +112,8 @@
                 <strong id="stat-score">0</strong>
               </div>
               <div class="stat-box">
-                <span class="stat-label">Ánh nắng</span>
-                <strong id="stat-sun">0</strong>
+                <span class="stat-label">Kỷ lục</span>
+                <strong id="stat-best">0</strong>
               </div>
             </div>
             <div class="modal-actions">

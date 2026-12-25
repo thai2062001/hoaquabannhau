@@ -1,7 +1,10 @@
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private bgmTimer: number | null = null;
+  private bgmStep = 0;
   public muted = false;
+  public bgmEnabled = true;
 
   private ensureContext(): AudioContext | null {
     if (this.muted) return null;
@@ -23,9 +26,7 @@ class SoundEngine {
     const len = Math.floor(ctx.sampleRate * 0.5);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) {
-      data[i] = Math.random() * 2 - 1;
-    }
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
     this.noiseBuffer = buf;
     return buf;
   }
@@ -36,15 +37,75 @@ class SoundEngine {
 
   public toggleMute(): boolean {
     this.muted = !this.muted;
+    if (this.muted) this.stopBgm();
     return this.muted;
   }
 
-  /** Soft soil thump + leafy pop when planting */
+  public toggleBgm(): boolean {
+    this.bgmEnabled = !this.bgmEnabled;
+    if (!this.bgmEnabled) this.stopBgm();
+    else this.startBgm();
+    return this.bgmEnabled;
+  }
+
+  /** Gentle procedural Japanese Koto/Sakura pentatonic BGM loop */
+  public startBgm(): void {
+    if (this.muted || !this.bgmEnabled || this.bgmTimer !== null) return;
+    // Japanese Hirajoshi/Yo peaceful garden melody (Hz)
+    const melody = [
+      293.66, 329.63, 392.0, 440.0, 587.33, 440.0, 392.0, 329.63,
+      293.66, 392.0, 440.0, 523.25, 587.33, 523.25, 440.0, 392.0,
+    ];
+    const bass = [146.83, 146.83, 196.0, 196.0, 164.81, 164.81, 146.83, 110.0];
+
+    this.bgmTimer = window.setInterval(() => {
+      if (this.muted || !this.bgmEnabled || document.hidden) return;
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      const idx = this.bgmStep % melody.length;
+
+      // Soft plucked koto note
+      const note = melody[idx];
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(note, t);
+      g.gain.setValueAtTime(0.026, t);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + 0.42);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.44);
+
+      // Warm bass every 2 beats
+      if (this.bgmStep % 2 === 0) {
+        const bFreq = bass[Math.floor(this.bgmStep / 2) % bass.length];
+        const bOsc = ctx.createOscillator();
+        const bGain = ctx.createGain();
+        bOsc.type = 'sine';
+        bOsc.frequency.setValueAtTime(bFreq, t);
+        bGain.gain.setValueAtTime(0.022, t);
+        bGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.72);
+        bOsc.connect(bGain).connect(ctx.destination);
+        bOsc.start(t);
+        bOsc.stop(t + 0.74);
+      }
+
+      this.bgmStep++;
+    }, 390);
+  }
+
+  public stopBgm(): void {
+    if (this.bgmTimer !== null) {
+      window.clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+  }
+
   public playPlant(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const t = ctx.currentTime;
-
     const sub = ctx.createOscillator();
     const subGain = ctx.createGain();
     sub.type = 'sine';
@@ -68,6 +129,78 @@ class SoundEngine {
     pop.stop(t + 0.14);
   }
 
+  /** Sparkling arpeggio when upgrading a plant to Lv.2 / Lv.3 */
+  public playMerge(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    [523.3, 659.3, 784.0, 1046.5].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t + i * 0.04);
+      g.gain.setValueAtTime(0.11, t + i * 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.04 + 0.22);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t + i * 0.04);
+      osc.stop(t + i * 0.04 + 0.24);
+    });
+  }
+
+  /** Crisp bamboo spear slash */
+  public playSpear(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const n = ctx.createBufferSource();
+    n.buffer = this.getNoiseBuffer(ctx);
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(2200, t);
+    f.frequency.exponentialRampToValueAtTime(750, t + 0.09);
+    f.Q.value = 2.0;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.11, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    n.connect(f).connect(g).connect(ctx.destination);
+    n.start(t);
+    n.stop(t + 0.11);
+  }
+
+  /** Soft golden shimmer for Lotus Healer */
+  public playHeal(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    [659.3, 987.8].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t + i * 0.06);
+      g.gain.setValueAtTime(0.055, t + i * 0.06);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.06 + 0.28);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t + i * 0.06);
+      osc.stop(t + i * 0.06 + 0.3);
+    });
+  }
+
+  public playBossSlam(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const sub = ctx.createOscillator();
+    const g = ctx.createGain();
+    sub.type = 'sawtooth';
+    sub.frequency.setValueAtTime(115, t);
+    sub.frequency.exponentialRampToValueAtTime(36, t + 0.36);
+    g.gain.setValueAtTime(0.26, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+    sub.connect(g).connect(ctx.destination);
+    sub.start(t);
+    sub.stop(t + 0.4);
+  }
+
   public playShovel(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -87,7 +220,6 @@ class SoundEngine {
     src.stop(t + 0.14);
   }
 
-  /** Punchy layered launch sound (bass thump + air snap) */
   public playShoot(kind: 'pea' | 'ice' | 'wasabi' | 'mortar' = 'pea'): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -118,7 +250,6 @@ class SoundEngine {
       return;
     }
 
-    // Bass cannon punch
     const punch = ctx.createOscillator();
     const pg = ctx.createGain();
     punch.type = 'triangle';
@@ -131,7 +262,6 @@ class SoundEngine {
     punch.start(t);
     punch.stop(t + 0.1);
 
-    // Crisp puff noise
     const n = ctx.createBufferSource();
     n.buffer = this.getNoiseBuffer(ctx);
     const f = ctx.createBiquadFilter();
@@ -158,7 +288,6 @@ class SoundEngine {
     }
   }
 
-  /** Meaty impact thud, icy shatter, or wooden taiko clack */
   public playHit(kind: 'normal' | 'ice' | 'armor' | 'mortar' = 'normal'): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -205,12 +334,10 @@ class SoundEngine {
     osc.stop(t + 0.08);
   }
 
-  /** Japanese pentatonic sparkling chime when collecting sun */
   public playSun(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const t = ctx.currentTime;
-    // Yo pentatonic: D5, E5, G5, A5, B5
     const notes = [587.3, 784.0, 1046.5];
     notes.forEach((freq, i) => {
       const osc = ctx.createOscillator();
@@ -225,7 +352,6 @@ class SoundEngine {
     });
   }
 
-  /** Huge layered explosion (sub drop + filtered noise crackle) */
   public playExplosion(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -260,7 +386,6 @@ class SoundEngine {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const t = ctx.currentTime;
-    // Deep taiko hit + gentle bamboo chime
     const drum = ctx.createOscillator();
     const dg = ctx.createGain();
     drum.type = 'sine';

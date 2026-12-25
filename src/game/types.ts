@@ -1,6 +1,7 @@
-export type PlantId = 'sun' | 'pea' | 'ice' | 'wasabi' | 'mortar' | 'wall' | 'chili';
+export type PlantId = 'sun' | 'pea' | 'ice' | 'wasabi' | 'mortar' | 'bamboo' | 'lotus' | 'wall' | 'chili';
 export type EnemyId = 'slime' | 'kappa' | 'beetle' | 'ghost' | 'tanuki' | 'boss';
 export type StageId = 'spring' | 'autumn' | 'night' | 'winter';
+export type PlayVariant = 'campaign' | 'endless';
 
 export type GameMode = 'title' | 'playing' | 'paused' | 'victory' | 'defeat';
 
@@ -27,6 +28,7 @@ export interface StageDef {
 export interface PlantDef {
   id: PlantId;
   name: string;
+  desc: string;
   hotkey: string;
   cost: number;
   cooldown: number; // seconds
@@ -36,9 +38,14 @@ export interface PlantDef {
   damage?: number;
   projectileSpeed?: number; // cols/sec
   knockback?: number; // cols impulse
-  burstCount?: number; // e.g., twin shot for wasabi
-  isLobbed?: boolean; // parabolic arc bomb for sakura mortar
-  splashRadius?: number; // cols
+  burstCount?: number;
+  isLobbed?: boolean;
+  splashRadius?: number;
+  isMelee?: boolean;
+  meleeRange?: number; // cols ahead
+  isHealer?: boolean;
+  healInterval?: number;
+  healAmount?: number;
   sunInterval?: number;
   sunValue?: number;
   slowFactor?: number;
@@ -52,20 +59,23 @@ export interface EnemyDef {
   hp: number;
   speed: number; // columns per second
   damage: number; // dps when eating a plant
-  knockbackResist: number; // 0..1 (1 = immovable)
+  knockbackResist: number; // 0..1
   score: number;
   sunDrop: number;
   sprite: string;
   scale: number;
   isFlying?: boolean;
   isArmored?: boolean;
+  isBoss?: boolean;
 }
 
 export interface HudSnapshot {
   mode: GameMode;
   stage: StageId;
+  variant: PlayVariant;
   sun: number;
   score: number;
+  bestScore: number;
   kills: number;
   sunCollected: number;
   wave: number;
@@ -75,6 +85,7 @@ export interface HudSnapshot {
   shovelSelected: boolean;
   speed: 1 | 2;
   muted: boolean;
+  bgmEnabled: boolean;
   cooldowns: Record<PlantId, number>; // remaining ratio 0..1
   rendererName: string;
 }
@@ -82,5 +93,8 @@ export interface HudSnapshot {
 export interface EndStats {
   kills: number;
   score: number;
+  bestScore: number;
+  isNewRecord: boolean;
+  waveReached: number;
   sunCollected: number;
 }
