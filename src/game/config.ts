@@ -213,8 +213,8 @@ export const PLANT_ORDER: PlantId[] = [
 export const PLANTS: Record<PlantId, PlantDef> = {
   sun: {
     id: 'sun',
-    name: 'Hướng Dương',
-    desc: 'Tạo Ánh Nắng. Ghép cấp để tăng lượng nắng!',
+    name: 'Tinh Linh Nắng',
+    desc: 'Tạo Ánh Nắng. Ghép cấp để tăng tốc & lượng nắng!',
     hotkey: '1',
     cost: 50,
     cooldown: 4.8,
@@ -225,8 +225,8 @@ export const PLANTS: Record<PlantId, PlantDef> = {
   },
   pea: {
     id: 'pea',
-    name: 'Đậu Matcha',
-    desc: 'Bắn nhanh, đẩy lùi nhẹ. Ghép để bắn mạnh hơn!',
+    name: 'Cung Thủ Matcha',
+    desc: 'Bắn tên trà năng lượng đẩy lùi nhẹ. Kích Bão Phấn Hoa!',
     hotkey: '2',
     cost: 100,
     cooldown: 3.8,
@@ -239,8 +239,8 @@ export const PLANTS: Record<PlantId, PlantDef> = {
   },
   wall: {
     id: 'wall',
-    name: 'Hạt Dẻ Khiên',
-    desc: 'Tường chắn siêu cứng. Ghép để hồi đầy máu & tăng giáp!',
+    name: 'Hiệp Sĩ Hạt Dẻ',
+    desc: 'Chiến binh khiên giáp siêu cứng. Ghép để hồi đầy máu & tăng giáp!',
     hotkey: '3',
     cost: 50,
     cooldown: 9.5,
@@ -249,8 +249,8 @@ export const PLANTS: Record<PlantId, PlantDef> = {
   },
   ice: {
     id: 'ice',
-    name: 'Yuzu Băng',
-    desc: 'Đạn băng làm chậm 55% tốc độ Yokai.',
+    name: 'Pháp Sư Yuzu',
+    desc: 'Phóng tinh thể băng làm chậm 55%. Combo với Lửa hoặc Thương!',
     hotkey: '4',
     cost: 150,
     cooldown: 5.2,
@@ -265,8 +265,8 @@ export const PLANTS: Record<PlantId, PlantDef> = {
   },
   bamboo: {
     id: 'bamboo',
-    name: 'Trúc Thương',
-    desc: 'Đâm cận chiến xuyên giáp tới 1.8 ô phía trước!',
+    name: 'Thương Sĩ Trúc',
+    desc: 'Đâm thương xuyên giáp 1.8 ô. Đánh địch đóng băng gây Vỡ Băng!',
     hotkey: '5',
     cost: 125,
     cooldown: 5.5,
@@ -280,8 +280,8 @@ export const PLANTS: Record<PlantId, PlantDef> = {
   },
   chili: {
     id: 'chili',
-    name: 'Ớt Rồng Nổ',
-    desc: 'Kích nổ 3×3 tức thì, gây 500 sát thương lửa!',
+    name: 'Vu Nữ Hỏa Ớt',
+    desc: 'Bùng nổ hỏa phù 3×3 gây 500 sát thương & kích Tan Chảy!',
     hotkey: '6',
     cost: 150,
     cooldown: 12.5,
@@ -292,8 +292,8 @@ export const PLANTS: Record<PlantId, PlantDef> = {
   },
   mortar: {
     id: 'mortar',
-    name: 'Pháo Anh Đào',
-    desc: 'Bắn cầu vồng nổ lan, sát thương diện rộng.',
+    name: 'Pháo Hoa Anh Đào',
+    desc: 'Bắn pháo hoa Matsuri nổ lan & đánh dấu Bão Phấn Hoa!',
     hotkey: '7',
     cost: 175,
     cooldown: 6.8,
@@ -307,8 +307,8 @@ export const PLANTS: Record<PlantId, PlantDef> = {
   },
   lotus: {
     id: 'lotus',
-    name: 'Sen Vàng',
-    desc: 'Hồi máu & tăng +35% tốc độ đánh cho cây 3×3 xung quanh.',
+    name: 'Vu Nữ Sen Vàng',
+    desc: 'Hồi máu & tăng +35% tốc đánh cho đồng đội 3×3 xung quanh.',
     hotkey: '8',
     cost: 125,
     cooldown: 8.5,
@@ -320,8 +320,8 @@ export const PLANTS: Record<PlantId, PlantDef> = {
   },
   wasabi: {
     id: 'wasabi',
-    name: 'Wasabi Song Pháo',
-    desc: 'Bắn liên thanh 2 viên tốc độ cao, hất lùi mạnh.',
+    name: 'Xạ Thủ Song Pháo',
+    desc: 'Bắn liên thanh 2 mũi năng lượng tốc độ cao, hất lùi mạnh.',
     hotkey: '9',
     cost: 200,
     cooldown: 6.2,
@@ -483,7 +483,7 @@ export const LEVELS: LevelDef[] = [
     startingSun: 200,
     waves: [
       { enemy: 'kappa', count: 5, interval: 3.2, label: 'Đợt 1: Kappa tập kích!' },
-      { enemy: 'beetle', count: 5, interval: 3.2, mix: ['kappa'], label: 'Đợt 2: Trúc Thương xuyên giáp!' },
+      { enemy: 'beetle', count: 5, interval: 3.2, mix: ['kappa'], label: 'Đợt 2: Thương Sĩ Trúc xuyên giáp!' },
       { enemy: 'beetle', count: 6, interval: 2.7, mix: ['slime', 'kappa'], label: 'Đợt 3: Đợt tấn công lớn!' },
       { enemy: 'beetle', count: 7, interval: 2.5, mix: ['kappa'], label: 'Đợt cuối: Giữ vững phòng tuyến!' },
     ],
@@ -501,7 +501,7 @@ export const LEVELS: LevelDef[] = [
       { enemy: 'slime', count: 5, interval: 3.4, label: 'Đợt 1: Đêm trăng đình cổ!' },
       { enemy: 'ghost', count: 4, interval: 3.3, mix: ['slime'], label: 'Đợt 2: Quái mới — Ma Lồng Đèn bay!' },
       { enemy: 'ghost', count: 6, interval: 2.8, mix: ['kappa'], label: 'Đợt 3: Bóng ma rực sáng!' },
-      { enemy: 'ghost', count: 6, interval: 2.6, mix: ['beetle'], label: 'Đợt cuối: Dùng Ớt Rồng dọn sân!' },
+      { enemy: 'ghost', count: 6, interval: 2.6, mix: ['beetle'], label: 'Đợt cuối: Dùng Vu Nữ Hỏa Ớt dọn sân!' },
     ],
   },
   {
@@ -516,7 +516,7 @@ export const LEVELS: LevelDef[] = [
     waves: [
       { enemy: 'ghost', count: 5, interval: 3.1, label: 'Đợt 1: Ma Lồng Đèn tuần tra!' },
       { enemy: 'tanuki', count: 3, interval: 3.9, mix: ['ghost'], label: 'Đợt 2: Quái mới — Tanuki Trống Taiko!' },
-      { enemy: 'tanuki', count: 5, interval: 3.2, mix: ['beetle'], label: 'Đợt 3: Pháo Anh Đào nổ lan!' },
+      { enemy: 'tanuki', count: 5, interval: 3.2, mix: ['beetle'], label: 'Đợt 3: Pháo Hoa Anh Đào nổ lan!' },
       { enemy: 'tanuki', count: 6, interval: 2.9, mix: ['ghost', 'kappa'], label: 'Đợt cuối: Trống trận vang rền!' },
     ],
   },
@@ -531,10 +531,10 @@ export const LEVELS: LevelDef[] = [
     startingSun: 225,
     waves: [
       { enemy: 'kappa', count: 6, interval: 2.9, mix: ['slime'], label: 'Đợt 1: Bão tuyết kéo đến!' },
-      { enemy: 'ghost', count: 6, interval: 2.8, mix: ['beetle'], label: 'Đợt 2: Sen Vàng hồi máu 3×3!' },
+      { enemy: 'ghost', count: 6, interval: 2.8, mix: ['beetle'], label: 'Đợt 2: Vu Nữ Sen Vàng hồi máu 3×3!' },
       { enemy: 'tanuki', count: 5, interval: 3.1, mix: ['ghost'], label: 'Đợt 3: Binh đoàn mùa đông!' },
       { enemy: 'tanuki', count: 6, interval: 2.7, mix: ['beetle', 'kappa'], label: 'Đợt 4: Đợt tấn công lớn!' },
-      { enemy: 'tanuki', count: 7, interval: 2.5, mix: ['ghost', 'beetle'], label: 'Đợt cuối: Mở khóa Wasabi!' },
+      { enemy: 'tanuki', count: 7, interval: 2.5, mix: ['ghost', 'beetle'], label: 'Đợt cuối: Mở khóa Xạ Thủ Song Pháo!' },
     ],
   },
   {
@@ -547,7 +547,7 @@ export const LEVELS: LevelDef[] = [
     startingSun: 250,
     waves: [
       { enemy: 'kappa', count: 6, interval: 2.8, mix: ['slime'], label: 'Đợt 1: Tiền trạm của Boss!' },
-      { enemy: 'beetle', count: 5, interval: 3.0, mix: ['ghost'], label: 'Đợt 2: Wasabi Song Pháo khai hỏa!' },
+      { enemy: 'beetle', count: 5, interval: 3.0, mix: ['ghost'], label: 'Đợt 2: Xạ Thủ Song Pháo khai hỏa!' },
       { enemy: 'tanuki', count: 5, interval: 3.1, mix: ['kappa', 'ghost'], label: 'Đợt 3: Tổng tấn công!' },
       { enemy: 'boss', count: 1, interval: 6.0, mix: ['tanuki', 'beetle'], label: 'Đợt 4: 👹 Boss Bí Ngô Oni xuất trận!' },
       { enemy: 'boss', count: 2, interval: 7.2, mix: ['tanuki', 'ghost'], label: 'Đợt cuối: 👹 ĐẠI CHIẾN SONG BOSS!' },

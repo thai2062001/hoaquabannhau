@@ -1554,11 +1554,17 @@ export class GameEngine {
 
     if (kind === 'mortar') {
       const sz = 10.5 + (plant.level - 1) * 1.6;
-      gfx.circle(0, 0, sz + 4.5);
+      // Glowing Matsuri Hanabi Sakura Firework Orb
+      gfx.circle(0, 0, sz + 5.5);
       gfx.fill({ color: 0xffb7cf, alpha: 0.42 });
       gfx.circle(0, 0, sz);
-      gfx.fill({ color: 0xff6b9d });
-      gfx.stroke({ color: 0xfff0f5, width: 2.5 });
+      gfx.fill({ color: 0xff5a96 });
+      gfx.stroke({ color: 0xfff0f5, width: 2.2 });
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        gfx.circle(Math.cos(a) * (sz * 0.48), Math.sin(a) * (sz * 0.48), sz * 0.26);
+        gfx.fill({ color: 0xffe4f0, alpha: 0.9 });
+      }
       gfx.position.set(pos.x, pos.y - 54 * sc);
 
       shadow = new Graphics();
@@ -1604,14 +1610,62 @@ export class GameEngine {
       return;
     }
 
-    const color = isIce ? 0x45d2ff : kind === 'wasabi' ? 0x8dff3b : 0x52c734;
     const glowColor = plant.level >= 2 ? 0xffe57f : isIce ? 0x9cf2ff : kind === 'wasabi' ? 0xd9ff70 : 0x9cff6b;
-    const rad = (kind === 'wasabi' ? 9 : 8.5) + (plant.level - 1) * 1.3;
-    gfx.circle(0, 0, rad + 4);
-    gfx.fill({ color: glowColor, alpha: 0.45 });
-    gfx.circle(0, 0, rad);
-    gfx.fill({ color });
-    gfx.stroke({ color: 0xf4ffea, width: 2 });
+    const lv = 1 + (plant.level - 1) * 0.16;
+
+    if (isIce) {
+      // Spinning 6-point Yuzu Frost Crystal Star
+      const rOuter = 11.5 * lv;
+      const rInner = 4.8 * lv;
+      gfx.circle(0, 0, rOuter + 3);
+      gfx.fill({ color: glowColor, alpha: 0.32 });
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2;
+        const r = k % 2 === 0 ? rOuter : rInner;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (k === 0) gfx.moveTo(px, py);
+        else gfx.lineTo(px, py);
+      }
+      gfx.closePath();
+      gfx.fill({ color: 0x45d2ff });
+      gfx.stroke({ color: 0xf0fcff, width: 1.8 });
+      gfx.circle(0, 0, 3.2 * lv);
+      gfx.fill({ color: 0xffffff, alpha: 0.95 });
+    } else if (kind === 'wasabi') {
+      // High-velocity Jade Spirit Bolt / Energy Dart
+      gfx.ellipse(0, 0, 17 * lv, 6.5 * lv);
+      gfx.fill({ color: glowColor, alpha: 0.36 });
+      gfx.moveTo(15 * lv, 0)
+        .lineTo(-4 * lv, -5.5 * lv)
+        .lineTo(-14 * lv, 0)
+        .lineTo(-4 * lv, 5.5 * lv)
+        .closePath();
+      gfx.fill({ color: 0x8dff3b });
+      gfx.stroke({ color: 0xf6ffdb, width: 1.8 });
+      gfx.moveTo(9 * lv, 0).lineTo(-7 * lv, 0);
+      gfx.stroke({ color: 0xffffff, width: 2.2 });
+    } else {
+      // Matcha Kyudo Energy Arrow!
+      gfx.ellipse(0, 0, 18 * lv, 6 * lv);
+      gfx.fill({ color: glowColor, alpha: 0.32 });
+      // Shaft
+      gfx.moveTo(-15 * lv, 0).lineTo(12 * lv, 0);
+      gfx.stroke({ color: 0xeaffd6, width: 3 * lv, cap: 'round' });
+      // Glowing emerald arrowhead
+      gfx.moveTo(17 * lv, 0)
+        .lineTo(6 * lv, -5.5 * lv)
+        .lineTo(9 * lv, 0)
+        .lineTo(6 * lv, 5.5 * lv)
+        .closePath();
+      gfx.fill({ color: 0x45d43d });
+      gfx.stroke({ color: 0xffffff, width: 1.4 });
+      // Leaf fletching feathers
+      gfx.moveTo(-10 * lv, 0).lineTo(-17 * lv, -5.5 * lv).lineTo(-13 * lv, 0).closePath();
+      gfx.fill({ color: 0xa6ff6b });
+      gfx.moveTo(-10 * lv, 0).lineTo(-17 * lv, 5.5 * lv).lineTo(-13 * lv, 0).closePath();
+      gfx.fill({ color: 0xa6ff6b });
+    }
 
     const yOffset = (isSecondBurst ? 45 : 38) * sc;
     gfx.position.set(pos.x, pos.y - yOffset);
@@ -2184,7 +2238,7 @@ export class GameEngine {
       }
 
       pr.sprite.position.set(groundPos.x, groundPos.y - 38 * sc);
-      pr.sprite.rotation += dt * (pr.isIce ? 7 : 3);
+      if (pr.isIce) pr.sprite.rotation += dt * 9;
 
       pr.trailTimer -= dt;
       if (pr.trailTimer <= 0 && this.particles.length < (this.isMobile ? 45 : 95)) {
