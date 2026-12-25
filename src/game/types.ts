@@ -1,6 +1,6 @@
-export type PlantId = 'sun' | 'pea' | 'ice' | 'wall' | 'chili';
-export type EnemyId = 'slime' | 'beetle' | 'boss';
-export type StageId = 'spring' | 'autumn' | 'night';
+export type PlantId = 'sun' | 'pea' | 'ice' | 'wasabi' | 'mortar' | 'wall' | 'chili';
+export type EnemyId = 'slime' | 'kappa' | 'beetle' | 'ghost' | 'tanuki' | 'boss';
+export type StageId = 'spring' | 'autumn' | 'night' | 'winter';
 
 export type GameMode = 'title' | 'playing' | 'paused' | 'victory' | 'defeat';
 
@@ -10,11 +10,12 @@ export interface StageDef {
   shortName: string;
   icon: string;
   bg: string;
-  atmosphere: 'sakura' | 'maple' | 'firefly';
+  atmosphere: 'sakura' | 'maple' | 'firefly' | 'snow';
   beamColor: number;
   beamAlpha: number;
   startingSun: number;
   skySunInterval: number;
+  waveBonus: number;
   lawnQuad?: {
     tl: { x: number; y: number };
     tr: { x: number; y: number };
@@ -33,7 +34,11 @@ export interface PlantDef {
   sprite: string;
   fireRate?: number; // seconds
   damage?: number;
-  projectileSpeed?: number;
+  projectileSpeed?: number; // cols/sec
+  knockback?: number; // cols impulse
+  burstCount?: number; // e.g., twin shot for wasabi
+  isLobbed?: boolean; // parabolic arc bomb for sakura mortar
+  splashRadius?: number; // cols
   sunInterval?: number;
   sunValue?: number;
   slowFactor?: number;
@@ -47,10 +52,13 @@ export interface EnemyDef {
   hp: number;
   speed: number; // columns per second
   damage: number; // dps when eating a plant
+  knockbackResist: number; // 0..1 (1 = immovable)
   score: number;
   sunDrop: number;
   sprite: string;
   scale: number;
+  isFlying?: boolean;
+  isArmored?: boolean;
 }
 
 export interface HudSnapshot {

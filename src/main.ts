@@ -189,8 +189,10 @@ async function bootstrap(): Promise<void> {
     if (key === '1') engine.selectPlant('sun');
     else if (key === '2') engine.selectPlant('pea');
     else if (key === '3') engine.selectPlant('ice');
-    else if (key === '4') engine.selectPlant('wall');
-    else if (key === '5') engine.selectPlant('chili');
+    else if (key === '4') engine.selectPlant('wasabi');
+    else if (key === '5') engine.selectPlant('mortar');
+    else if (key === '6') engine.selectPlant('wall');
+    else if (key === '7') engine.selectPlant('chili');
     else if (key === 'x') engine.toggleShovel();
     else if (key === 'escape' || key === 'p') engine.togglePause();
   });
