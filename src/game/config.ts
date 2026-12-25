@@ -138,13 +138,15 @@ export function getCellCenter(row: number, col: number): Point2D {
 }
 
 export function worldToCell(x: number, y: number): { row: number; col: number } | null {
-  if (y < LAWN_QUAD.tl.y || y > LAWN_QUAD.bl.y) return null;
-  const vp = (y - LAWN_QUAD.tl.y) / (LAWN_QUAD.bl.y - LAWN_QUAD.tl.y);
+  if (y < LAWN_QUAD.tl.y - 18 || y > LAWN_QUAD.bl.y + 18) return null;
+  const cy = Math.max(LAWN_QUAD.tl.y, Math.min(LAWN_QUAD.bl.y - 1, y));
+  const vp = (cy - LAWN_QUAD.tl.y) / (LAWN_QUAD.bl.y - LAWN_QUAD.tl.y);
   const v = Math.pow(Math.max(0, Math.min(1, vp)), 1 / 1.07);
   const leftX = LAWN_QUAD.tl.x + (LAWN_QUAD.bl.x - LAWN_QUAD.tl.x) * vp;
   const rightX = LAWN_QUAD.tr.x + (LAWN_QUAD.br.x - LAWN_QUAD.tr.x) * vp;
-  if (x < leftX || x > rightX) return null;
-  const u = (x - leftX) / (rightX - leftX);
+  if (x < leftX - 18 || x > rightX + 18) return null;
+  const cx = Math.max(leftX, Math.min(rightX - 1, x));
+  const u = (cx - leftX) / (rightX - leftX);
   const row = Math.floor(v * ROWS);
   const col = Math.floor(u * COLS);
   if (row < 0 || row >= ROWS || col < 0 || col >= COLS) return null;

@@ -41,9 +41,47 @@ const restartPauseBtn = document.getElementById('restart-pause-btn')!;
 const menuPauseBtn = document.getElementById('menu-pause-btn')!;
 const retryBtn = document.getElementById('retry-btn')!;
 const menuEndBtn = document.getElementById('menu-end-btn')!;
+const fullscreenBtn = document.getElementById('fullscreen-btn')!;
+
+const rotateOverlay = document.getElementById('rotate-overlay')!;
+const rotateFullscreenBtn = document.getElementById('rotate-fullscreen-btn')!;
+const rotateDismissBtn = document.getElementById('rotate-dismiss-btn')!;
 
 let lastSun = -1;
 let bannerTimeout: number | undefined;
+let portraitDismissed = false;
+
+async function toggleFullscreen(lockLandscape = false): Promise<void> {
+  try {
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen();
+      if (lockLandscape && screen.orientation && 'lock' in screen.orientation) {
+        await (screen.orientation as unknown as { lock: (o: string) => Promise<void> }).lock('landscape').catch(() => {});
+      }
+    } else if (!lockLandscape) {
+      await document.exitFullscreen();
+    }
+  } catch {
+    // Graceful fallback on iOS Safari or restricted iframes
+  }
+}
+
+function updateOrientationGuard(engine?: GameEngine): void {
+  const isPortraitMobile = window.innerHeight > window.innerWidth && window.innerWidth <= 920;
+  if (!isPortraitMobile) {
+    // Reset dismiss state once user rotates back to landscape
+    portraitDismissed = false;
+    rotateOverlay.classList.add('hidden');
+    return;
+  }
+
+  if (!portraitDismissed) {
+    rotateOverlay.classList.remove('hidden');
+    if (engine) engine.setPaused(true);
+  } else {
+    rotateOverlay.classList.add('hidden');
+  }
+}
 
 const cardEls = new Map<PlantId, { btn: HTMLButtonElement; cd: HTMLDivElement }>();
 const stageEls = new Map<StageId, HTMLButtonElement>();
@@ -210,7 +248,22 @@ async function bootstrap(): Promise<void> {
   speedBtn.addEventListener('click', () => engine.toggleSpeed());
   bgmBtn.addEventListener('click', () => engine.toggleBgm());
   muteBtn.addEventListener('click', () => engine.toggleMute());
+  fullscreenBtn.addEventListener('click', () => void toggleFullscreen(false));
   pauseBtn.addEventListener('click', () => engine.togglePause());
+
+  rotateFullscreenBtn.addEventListener('click', () => {
+    portraitDismissed = true;
+    rotateOverlay.classList.add('hidden');
+    void toggleFullscreen(true);
+  });
+  rotateDismissBtn.addEventListener('click', () => {
+    portraitDismissed = true;
+    rotateOverlay.classList.add('hidden');
+  });
+
+  window.addEventListener('resize', () => updateOrientationGuard(engine));
+  window.addEventListener('orientationchange', () => updateOrientationGuard(engine));
+  updateOrientationGuard(engine);
 
   window.addEventListener('keydown', (e) => {
     const key = e.key.toLowerCase();

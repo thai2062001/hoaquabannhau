@@ -503,6 +503,19 @@ export class GameEngine {
       const pt = toWorld(e.clientX, e.clientY);
       this.hoverCell = worldToCell(pt.x, pt.y);
       this.updateHoverVisual();
+
+      // Swipe/drag across sun orbs to collect them effortlessly on mobile
+      if (this.mode === 'playing' && (e.buttons > 0 || e.pointerType === 'touch')) {
+        for (let i = this.sunOrbs.length - 1; i >= 0; i--) {
+          const orb = this.sunOrbs[i];
+          if (orb.collecting) continue;
+          const dx = pt.x - orb.x;
+          const dy = pt.y - orb.y;
+          if (dx * dx + dy * dy <= 64 * 64) {
+            this.collectSun(orb);
+          }
+        }
+      }
     });
 
     canvas.addEventListener('pointerleave', () => {
@@ -521,7 +534,7 @@ export class GameEngine {
         if (orb.collecting) continue;
         const dx = pt.x - orb.x;
         const dy = pt.y - orb.y;
-        if (dx * dx + dy * dy <= 54 * 54) {
+        if (dx * dx + dy * dy <= 64 * 64) {
           this.collectSun(orb);
           return;
         }
@@ -1800,8 +1813,10 @@ export class GameEngine {
       }
       orb.container.position.set(orb.x, orb.y);
       orb.container.rotation = orb.age * 0.6;
-      if (orb.age > orb.lifetime - 2) {
-        orb.container.alpha = 0.4 + Math.abs(Math.sin(orb.age * 10)) * 0.6;
+      // Auto-collect after 3.2s once landed for effortless mobile play!
+      if (orb.age >= 3.2 && orb.vy === 0) {
+        this.collectSun(orb);
+        continue;
       }
       if (orb.age >= orb.lifetime) {
         this.sunLayer.removeChild(orb.container);

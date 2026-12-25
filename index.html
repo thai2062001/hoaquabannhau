@@ -2,7 +2,10 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#231912" />
     <title>Hoa Quả Bắn Nhau — Sakura Garden Defense</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌸</text></svg>" />
     <meta name="description" content="Game thủ thành 2.5D phong cách anime Nhật Bản lấy cảm hứng từ Plants vs. Zombies, chạy trên PixiJS v8 và WebGL2." />
@@ -15,43 +18,47 @@
       <div id="game-stage">
         <div id="canvas-container"></div>
 
-        <!-- Top Game HUD -->
+        <!-- Top Game HUD (on mobile landscape, seed dock moves cleanly to bottom!) -->
         <header id="hud" class="hud hidden" aria-label="Thanh điều khiển trận đấu">
-          <div class="hud-left">
+          <div class="hud-top-row">
             <div class="sun-bank" title="Ánh Nắng (Sun)">
               <span class="sun-icon" aria-hidden="true">☀</span>
               <span id="sun-value">175</span>
             </div>
+
+            <div class="hud-right">
+              <div class="wave-panel">
+                <div class="wave-top">
+                  <span id="wave-label">Đợt 1 / 6</span>
+                  <span id="stage-tag" class="stage-tag">🌸 Xuân</span>
+                  <span id="renderer-badge" class="renderer-badge">WebGL2</span>
+                </div>
+                <div class="wave-track">
+                  <div id="wave-progress" class="wave-fill"></div>
+                  <span class="wave-flag" style="left: 50%" title="Đợt lớn">🚩</span>
+                  <span class="wave-flag" style="left: 97%" title="Boss Oni">👹</span>
+                </div>
+              </div>
+              <div class="hud-actions">
+                <button id="speed-btn" class="icon-btn" type="button" title="Tốc độ x1 / x2">1x</button>
+                <button id="bgm-btn" class="icon-btn active" type="button" title="Bật/Tắt nhạc nền">🎵</button>
+                <button id="mute-btn" class="icon-btn" type="button" title="Bật/Tắt toàn bộ âm thanh">🔊</button>
+                <button id="fullscreen-btn" class="icon-btn" type="button" title="Toàn màn hình">⛶</button>
+                <button id="pause-btn" class="icon-btn" type="button" title="Tạm dừng">⏸</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="seed-dock">
             <div id="seed-bar" class="seed-bar" role="toolbar" aria-label="Chọn Hoa Quả"></div>
             <button id="shovel-btn" class="tool-btn" type="button" title="Xẻng: Nhổ bỏ cây (phím X)">
               <span class="tool-icon" aria-hidden="true">⛏</span>
               <span class="tool-label">Nhổ</span>
             </button>
           </div>
-
-          <div class="hud-right">
-            <div class="wave-panel">
-              <div class="wave-top">
-                <span id="wave-label">Đợt 1 / 6</span>
-                <span id="stage-tag" class="stage-tag">🌸 Xuân</span>
-                <span id="renderer-badge" class="renderer-badge">WebGL2</span>
-              </div>
-              <div class="wave-track">
-                <div id="wave-progress" class="wave-fill"></div>
-                <span class="wave-flag" style="left: 50%" title="Đợt lớn">🚩</span>
-                <span class="wave-flag" style="left: 97%" title="Boss Oni">👹</span>
-              </div>
-            </div>
-            <div class="hud-actions">
-              <button id="speed-btn" class="icon-btn" type="button" title="Tốc độ x1 / x2">1x</button>
-              <button id="bgm-btn" class="icon-btn active" type="button" title="Bật/Tắt nhạc nền">🎵</button>
-              <button id="mute-btn" class="icon-btn" type="button" title="Bật/Tắt toàn bộ âm thanh">🔊</button>
-              <button id="pause-btn" class="icon-btn" type="button" title="Tạm dừng">⏸</button>
-            </div>
-          </div>
         </header>
 
-        <!-- Bottom subtle plant info / merge tip pill -->
+        <!-- Subtle plant info / merge tip pill -->
         <div id="plant-tip" class="plant-tip hidden"></div>
 
         <!-- Dynamic Wave Banner -->
@@ -60,25 +67,27 @@
         <!-- Title Overlay -->
         <section id="title-overlay" class="overlay title-overlay">
           <div class="title-card">
-            <div class="title-eyebrow">2.5D Anime Lane Defense • PixiJS WebGL2</div>
-            <h1 class="game-title">Hoa Quả Bắn Nhau</h1>
-            <p class="game-subtitle">9 Hệ Hoa Quả (ghép lên Cấp 3 ★) • 6 Yokai • 4 Mùa Nhật Bản</p>
+            <div class="title-main-col">
+              <div class="title-eyebrow">2.5D Anime Lane Defense • WebGL2</div>
+              <h1 class="game-title">Hoa Quả Bắn Nhau</h1>
+              <p class="game-subtitle">9 Hệ Hoa Quả (ghép lên Cấp 3 ★) • 6 Yokai • 4 Mùa Nhật Bản</p>
+
+              <div class="variant-row" role="radiogroup" aria-label="Chế độ chơi">
+                <button id="mode-campaign" class="variant-btn active" type="button">⚔ Chiến Dịch</button>
+                <button id="mode-endless" class="variant-btn" type="button">∞ Vô Tận</button>
+                <div class="best-badge">🏆 <strong id="title-best">0</strong></div>
+              </div>
+
+              <div class="title-actions">
+                <button id="play-btn" class="primary-btn" type="button">Bắt Đầu Chơi</button>
+              </div>
+              <p class="title-hint">Chồng 2 cây cùng loại để ghép Cấp 2–3 ★ • Nắng tự thu sau 3 giây</p>
+            </div>
 
             <div class="stage-selector-wrap">
               <div class="stage-selector-label">Chọn màn chơi</div>
               <div id="stage-selector" class="stage-selector" role="radiogroup" aria-label="Chọn màn chơi"></div>
             </div>
-
-            <div class="variant-row" role="radiogroup" aria-label="Chế độ chơi">
-              <button id="mode-campaign" class="variant-btn active" type="button">⚔ Chiến Dịch (6 Đợt)</button>
-              <button id="mode-endless" class="variant-btn" type="button">∞ Vô Tận</button>
-              <div class="best-badge">🏆 Kỷ lục: <strong id="title-best">0</strong></div>
-            </div>
-
-            <div class="title-actions">
-              <button id="play-btn" class="primary-btn" type="button">Bắt Đầu Chơi</button>
-            </div>
-            <p class="title-hint">Chồng 2 cây cùng loại để ghép Cấp 2–3 ★ • Phím 1–9 chọn cây • X nhổ cây</p>
           </div>
         </section>
 
@@ -122,6 +131,23 @@
             </div>
           </div>
         </section>
+      </div>
+
+      <!-- Rotate-to-Landscape Mobile Popup -->
+      <div id="rotate-overlay" class="rotate-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="rotate-title">
+        <div class="rotate-card">
+          <div class="rotate-phone-anim" aria-hidden="true">
+            <div class="phone-frame">
+              <div class="phone-screen">🌸</div>
+            </div>
+          </div>
+          <h2 id="rotate-title">Xoay Ngang Màn Hình</h2>
+          <p>Hãy xoay ngang điện thoại để sân đấu rộng hơn, nút bấm lớn và dễ thao tác nhất!</p>
+          <div class="rotate-actions">
+            <button id="rotate-fullscreen-btn" class="primary-btn" type="button">⛶ Toàn Màn Hình &amp; Xoay Ngang</button>
+            <button id="rotate-dismiss-btn" class="secondary-btn" type="button">Vẫn chơi màn hình dọc</button>
+          </div>
+        </div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
