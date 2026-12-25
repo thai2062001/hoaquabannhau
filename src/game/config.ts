@@ -56,10 +56,10 @@ export const SKY_SUN_VALUE = 25;
 export const MAX_PLANT_LEVEL = 3;
 
 export const DEFAULT_LAWN_QUAD = {
-  tl: { x: 336, y: 216 },
-  tr: { x: 964, y: 216 },
-  bl: { x: 218, y: 642 },
-  br: { x: 1046, y: 642 },
+  tl: { x: 338, y: 212 },
+  tr: { x: 965, y: 212 },
+  bl: { x: 218, y: 641 },
+  br: { x: 1049, y: 641 },
 };
 
 export let LAWN_QUAD = { ...DEFAULT_LAWN_QUAD };
@@ -84,10 +84,10 @@ export const STAGES: Record<StageId, StageDef> = {
     skySunInterval: 6.2,
     waveBonus: 0,
     lawnQuad: {
-      tl: { x: 336, y: 216 },
-      tr: { x: 964, y: 216 },
-      bl: { x: 218, y: 642 },
-      br: { x: 1046, y: 642 },
+      tl: { x: 338, y: 212 },
+      tr: { x: 965, y: 212 },
+      bl: { x: 218, y: 641 },
+      br: { x: 1049, y: 641 },
     },
   },
   autumn: {
@@ -103,10 +103,10 @@ export const STAGES: Record<StageId, StageDef> = {
     skySunInterval: 6.6,
     waveBonus: 1,
     lawnQuad: {
-      tl: { x: 322, y: 230 },
-      tr: { x: 968, y: 230 },
-      bl: { x: 180, y: 652 },
-      br: { x: 1084, y: 652 },
+      tl: { x: 325, y: 230 },
+      tr: { x: 970, y: 230 },
+      bl: { x: 180, y: 653 },
+      br: { x: 1085, y: 653 },
     },
   },
   night: {
@@ -122,10 +122,10 @@ export const STAGES: Record<StageId, StageDef> = {
     skySunInterval: 8.2,
     waveBonus: 2,
     lawnQuad: {
-      tl: { x: 362, y: 220 },
-      tr: { x: 944, y: 220 },
-      bl: { x: 176, y: 696 },
-      br: { x: 1090, y: 696 },
+      tl: { x: 363, y: 218 },
+      tr: { x: 944, y: 218 },
+      bl: { x: 162, y: 720 },
+      br: { x: 1096, y: 720 },
     },
   },
   winter: {
@@ -141,10 +141,10 @@ export const STAGES: Record<StageId, StageDef> = {
     skySunInterval: 6.8,
     waveBonus: 3,
     lawnQuad: {
-      tl: { x: 326, y: 212 },
-      tr: { x: 980, y: 212 },
-      bl: { x: 160, y: 656 },
-      br: { x: 1120, y: 656 },
+      tl: { x: 326, y: 214 },
+      tr: { x: 980, y: 214 },
+      bl: { x: 160, y: 654 },
+      br: { x: 1122, y: 654 },
     },
   },
 };

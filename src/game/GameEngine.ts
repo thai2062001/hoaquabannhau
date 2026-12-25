@@ -83,6 +83,7 @@ interface EnemyEntity {
   damage: number;
   knockbackVel: number;
   hitTilt: number;
+  hitSquash: number;
   slowTimer: number;
   slowFactor: number;
   freezeTimer: number;
@@ -129,7 +130,14 @@ interface SunOrbEntity {
   collectProgress: number;
   startX: number;
   startY: number;
+  ctrlX: number;
+  ctrlY: number;
+  sparkTimer: number;
   container: Container;
+  halo: Graphics;
+  outerRays: Graphics;
+  innerFlare: Graphics;
+  orbiters: Graphics;
 }
 
 interface LanternEntity {
@@ -146,10 +154,12 @@ interface ParticleEntity {
   vx: number;
   vy: number;
   gravity: number;
+  drag?: number;
   life: number;
   maxLife: number;
   scale: number;
   isRing: boolean;
+  alignVelocity?: boolean;
   gfx: Graphics;
 }
 
@@ -430,6 +440,7 @@ export class GameEngine {
   }
 
   private buildBackgroundAndGrid(): void {
+    setActiveLawnQuad(STAGES[this.stage].lawnQuad);
     this.bgSprite = new Sprite(this.textures[`bg_${this.stage}`]);
     this.bgSprite.width = WORLD_W;
     this.bgSprite.height = WORLD_H;
@@ -464,6 +475,8 @@ export class GameEngine {
   private redrawGridGuide(): void {
     if (!this.gridGuide) return;
     this.gridGuide.clear();
+    const strokeCol = this.stage === 'winter' ? 0x6b9ac4 : this.stage === 'night' ? 0xd0e8ff : 0xffffff;
+    const strokeAlpha = this.stage === 'winter' ? 0.18 : this.stage === 'night' ? 0.14 : 0.12;
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         const poly = getCellPolygon(r, c);
@@ -471,8 +484,8 @@ export class GameEngine {
         for (let i = 1; i < poly.length; i++) this.gridGuide.lineTo(poly[i].x, poly[i].y);
         this.gridGuide.closePath();
         this.gridGuide.stroke({
-          color: this.stage === 'winter' ? 0x5c8ab8 : this.stage === 'night' ? 0xcce3ff : 0xffffff,
-          alpha: this.stage === 'winter' ? 0.16 : this.stage === 'night' ? 0.11 : 0.08,
+          color: strokeCol,
+          alpha: strokeAlpha,
           width: 1,
         });
       }
@@ -1219,7 +1232,20 @@ export class GameEngine {
 
   private getPlantScale(id: PlantId): number {
     const tex = this.textures[id];
-    const targetH = id === 'chili' ? 98 : id === 'wall' ? 88 : id === 'wasabi' || id === 'bamboo' ? 98 : 94;
+    const targetH =
+      id === 'pea'
+        ? 112
+        : id === 'chili'
+          ? 104
+          : id === 'bamboo'
+            ? 102
+            : id === 'wasabi'
+              ? 100
+              : id === 'mortar'
+                ? 98
+                : id === 'wall' || id === 'ice'
+                  ? 96
+                  : 92;
     return targetH / Math.max(1, tex.height);
   }
 
@@ -1386,6 +1412,7 @@ export class GameEngine {
       damage: def.damage,
       knockbackVel: 0,
       hitTilt: 0,
+      hitSquash: 0,
       slowTimer: 0,
       slowFactor: 1,
       freezeTimer: 0,
@@ -1403,29 +1430,84 @@ export class GameEngine {
 
   private spawnSunOrb(x: number, y: number, targetY: number, value: number, popped = false): void {
     const container = new Container();
-    const glow = new Graphics();
-    glow.circle(0, 0, 28);
-    glow.fill({ color: 0xffdf6b, alpha: 0.34 });
+
+    // 1. Soft breathing additive golden aura halo
+    const halo = new Graphics();
+    halo.blendMode = 'add';
+    halo.circle(0, 0, 38);
+    halo.fill({ color: 0xffb300, alpha: 0.22 });
+    halo.circle(0, 0, 27);
+    halo.fill({ color: 0xffe066, alpha: 0.36 });
+
+    // 2. Sculpted 12-petal solar corona rays (alternating long gold + short amber)
+    const outerRays = new Graphics();
+    outerRays.blendMode = 'add';
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const isLong = i % 2 === 0;
+      const rIn = 14;
+      const rOut = isLong ? 30 : 23;
+      const halfW = isLong ? 0.14 : 0.11;
+      outerRays
+        .moveTo(Math.cos(a - halfW) * rIn, Math.sin(a - halfW) * rIn)
+        .lineTo(Math.cos(a) * rOut, Math.sin(a) * rOut)
+        .lineTo(Math.cos(a + halfW) * rIn, Math.sin(a + halfW) * rIn)
+        .closePath();
+      outerRays.fill({ color: isLong ? 0xffe46b : 0xffb830, alpha: isLong ? 0.85 : 0.62 });
+    }
+
+    // 3. Glossy layered anime Sun Spirit core
     const core = new Graphics();
     core.circle(0, 0, 17);
-    core.fill({ color: 0xffc414 });
-    core.stroke({ color: 0xfff8cc, width: 3 });
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      core.moveTo(Math.cos(a) * 18, Math.sin(a) * 18);
-      core.lineTo(Math.cos(a) * 24, Math.sin(a) * 24);
+    core.fill({ color: 0xffa600 });
+    core.circle(0, 0, 14.5);
+    core.fill({ color: 0xffd53d });
+    core.circle(-2, -2, 10.5);
+    core.fill({ color: 0xfff08a });
+    // Specular anime crescent highlight
+    core.ellipse(-5.5, -5.5, 4.6, 2.8);
+    core.fill({ color: 0xffffff, alpha: 0.92 });
+    core.circle(5, 5.5, 2);
+    core.fill({ color: 0xfff8cc, alpha: 0.75 });
+    core.circle(0, 0, 17);
+    core.stroke({ color: 0xfff8d6, width: 2.2, alpha: 0.95 });
+
+    // 4. Counter-rotating 4-point anime star flare glint
+    const innerFlare = new Graphics();
+    innerFlare.blendMode = 'add';
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      innerFlare
+        .moveTo(Math.cos(a - 0.18) * 3.5, Math.sin(a - 0.18) * 3.5)
+        .lineTo(Math.cos(a) * 24, Math.sin(a) * 24)
+        .lineTo(Math.cos(a + 0.18) * 3.5, Math.sin(a + 0.18) * 3.5)
+        .closePath();
+      innerFlare.fill({ color: 0xfff9d6, alpha: 0.72 });
     }
-    core.stroke({ color: 0xffd54f, width: 3 });
-    container.addChild(glow, core);
+    innerFlare.circle(0, 0, 5.5);
+    innerFlare.fill({ color: 0xffffff, alpha: 0.8 });
+
+    // 5. Orbiting golden spirit motes
+    const orbiters = new Graphics();
+    orbiters.blendMode = 'add';
+    orbiters.circle(24, 0, 2.8);
+    orbiters.fill({ color: 0xfff3a8, alpha: 0.92 });
+    orbiters.circle(-21, 9, 2.1);
+    orbiters.fill({ color: 0xffd54f, alpha: 0.8 });
+    orbiters.circle(-6, -24, 1.8);
+    orbiters.fill({ color: 0xffffff, alpha: 0.85 });
+
+    container.addChild(halo, outerRays, core, innerFlare, orbiters);
     container.position.set(x, y);
+    container.scale.set(0.25);
     this.sunLayer.addChild(container);
 
     this.sunOrbs.push({
       x,
       y,
       targetY,
-      vx: popped ? (Math.random() - 0.5) * 85 : 0,
-      vy: popped ? -165 : 46,
+      vx: popped ? (Math.random() - 0.5) * 90 : 0,
+      vy: popped ? -175 : 46,
       value,
       age: 0,
       lifetime: 10.5,
@@ -1433,7 +1515,14 @@ export class GameEngine {
       collectProgress: 0,
       startX: x,
       startY: y,
+      ctrlX: x,
+      ctrlY: y,
+      sparkTimer: 0,
       container,
+      halo,
+      outerRays,
+      innerFlare,
+      orbiters,
     });
   }
 
@@ -1442,14 +1531,19 @@ export class GameEngine {
     orb.collectProgress = 0;
     orb.startX = orb.x;
     orb.startY = orb.y;
+    // Graceful curved Bezier arc upward toward the top-left Sun Bank
+    orb.ctrlX = orb.x * 0.55 + 42;
+    orb.ctrlY = Math.min(orb.y, 120) - 90;
     const bonus = this.countBoon('golden_sun') * 15;
     const total = orb.value + bonus;
     this.sun += total;
     this.sunCollected += total;
     this.gainSpirit(3);
     sound.playSun();
-    this.spawnRing(orb.x, orb.y, 0xffe87d, 14, 2.2, 0.28);
-    this.spawnFloatingText(orb.x, orb.y - 12, `+${total}`, 0xffd84d);
+    this.spawnHitStar(orb.x, orb.y, 0xfff08a, 18);
+    this.spawnRing(orb.x, orb.y, 0xffe46b, 14, 2.6, 0.3);
+    this.spawnImpactSparks(orb.x, orb.y, 0xffe87d, 6, 170);
+    this.spawnFloatingText(orb.x, orb.y - 16, `+${total} ☀`, 0xffe566);
     this.emitHud();
   }
 
@@ -1460,36 +1554,45 @@ export class GameEngine {
     const sc = rowScale(plant.row);
     const pos = getCellCenter(plant.row, plant.col);
 
-    // Visual emerald spear slash wave
+    // Dramatic additive emerald spear-wind shockwave cone
     const slash = new Graphics();
-    slash.moveTo(0, -14 * sc).lineTo(98 * sc, 0).lineTo(0, 14 * sc).lineTo(24 * sc, 0).closePath();
-    slash.fill({ color: 0xb9ff7a, alpha: 0.92 });
-    slash.stroke({ color: 0xffffff, width: 2 });
-    slash.position.set(pos.x + 26 * sc, pos.y - 34 * sc);
+    slash.blendMode = 'add';
+    slash.moveTo(-6 * sc, -18 * sc).lineTo(118 * sc, 0).lineTo(-6 * sc, 18 * sc).lineTo(28 * sc, 0).closePath();
+    slash.fill({ color: 0xa6ff66, alpha: 0.92 });
+    slash.moveTo(10 * sc, -6 * sc).lineTo(126 * sc, 0).lineTo(10 * sc, 6 * sc).closePath();
+    slash.fill({ color: 0xffffff, alpha: 0.95 });
+    slash.position.set(pos.x + 22 * sc, pos.y - 34 * sc);
     this.fxLayer.addChild(slash);
     this.particles.push({
-      x: pos.x + 26 * sc,
+      x: pos.x + 22 * sc,
       y: pos.y - 34 * sc,
-      vx: 310,
+      vx: 380,
       vy: 0,
       gravity: 0,
+      drag: 5,
       life: 0.16,
       maxLife: 0.16,
-      scale: 1,
+      scale: 1.15,
       isRing: false,
       gfx: slash,
     });
 
-    plant.lungeX = 24 * sc;
-    plant.recoil = 0.26;
+    plant.lungeX = 28 * sc;
+    plant.recoil = 0.32;
     sound.playSpear();
 
+    let hitAny = false;
     for (const e of this.enemies) {
       if (e.row === plant.row && e.colF >= plant.col - 0.1 && e.colF <= plant.col + range + 0.45) {
+        hitAny = true;
         this.damageEnemy(e, dmg, 'pierce', def.knockback ?? 0.24);
         const ep = gridToWorld(e.row + 0.4, e.colF);
-        this.spawnBurst(ep.x, ep.y - 34, 0xb9ff7a, 7, 150);
+        this.spawnHitStar(ep.x - 6, ep.y - 34, 0xb9ff7a, 24);
+        this.spawnImpactSparks(ep.x, ep.y - 34, 0xb9ff7a, 8, 280, 0);
       }
+    }
+    if (hitAny) {
+      this.screenShake = Math.max(this.screenShake, 3.6);
     }
   }
 
@@ -1689,10 +1792,32 @@ export class GameEngine {
       sprite: gfx,
     });
 
-    plant.recoil = kind === 'wasabi' ? 0.28 : 0.24;
-    this.screenShake = Math.max(this.screenShake, kind === 'wasabi' ? 1.5 : 0.9);
-    this.spawnRing(pos.x + 6, pos.y - yOffset, glowColor, 6, 2.0, 0.16);
-    this.spawnBurst(pos.x + 8, pos.y - yOffset, glowColor, 4, 110);
+    plant.recoil = kind === 'wasabi' ? 0.3 : 0.25;
+    plant.lungeX = -(kind === 'wasabi' ? 9 : 6) * sc;
+    this.screenShake = Math.max(this.screenShake, kind === 'wasabi' ? 1.8 : 1.0);
+    // Crisp additive directional muzzle flare cone
+    const muzzle = new Graphics();
+    muzzle.blendMode = 'add';
+    muzzle.moveTo(-4, -9).lineTo(24, 0).lineTo(-4, 9).lineTo(4, 0).closePath();
+    muzzle.fill({ color: glowColor, alpha: 0.88 });
+    muzzle.circle(3, 0, 5);
+    muzzle.fill({ color: 0xffffff, alpha: 0.95 });
+    muzzle.position.set(pos.x + 4, pos.y - yOffset);
+    this.fxLayer.addChild(muzzle);
+    this.particles.push({
+      x: pos.x + 4,
+      y: pos.y - yOffset,
+      vx: 75,
+      vy: 0,
+      gravity: 0,
+      drag: 10,
+      life: 0.1,
+      maxLife: 0.1,
+      scale: 1,
+      isRing: false,
+      gfx: muzzle,
+    });
+    this.spawnImpactSparks(pos.x + 8, pos.y - yOffset, glowColor, 3, 180, 0);
     sound.playShoot(kind);
   }
 
@@ -1700,14 +1825,17 @@ export class GameEngine {
     const def = PLANTS.chili;
     const center = getCellCenter(plant.row, plant.col);
     sound.playExplosion();
-    this.screenShake = 20;
-    this.hitstopTimer = 0.045;
+    this.screenShake = 22;
+    this.hitstopTimer = 0.05;
+    this.screenFlashAlpha = Math.max(this.screenFlashAlpha, 0.36);
 
+    this.spawnHitStar(center.x, center.y - 30, 0xfff08a, 54);
+    this.spawnRing(center.x, center.y - 26, 0xfff5c0, 22, 6.8, 0.36);
     this.spawnRing(center.x, center.y - 26, 0xffd166, 28, 6.2, 0.44);
-    this.spawnRing(center.x, center.y - 26, 0xff542e, 18, 4.8, 0.34);
-    this.spawnBurst(center.x, center.y - 30, 0xff542e, 34, 340);
-    this.spawnBurst(center.x, center.y - 30, 0xffd166, 22, 260);
-    this.spawnBurst(center.x, center.y - 30, 0xfff5c0, 10, 180);
+    this.spawnRing(center.x, center.y - 26, 0xff542e, 18, 5.2, 0.34);
+    this.spawnImpactSparks(center.x, center.y - 30, 0xffd166, 16, 440);
+    this.spawnBurst(center.x, center.y - 30, 0xff542e, 24, 340);
+    this.spawnBurst(center.x, center.y - 30, 0xffd166, 16, 260);
 
     for (const enemy of this.enemies) {
       if (Math.abs(enemy.row - plant.row) <= 1 && Math.abs(enemy.colF - (plant.col + 0.5)) <= 1.95) {
@@ -1729,71 +1857,93 @@ export class GameEngine {
     const def = ENEMIES[enemy.type];
     let dmg = baseDmg;
 
+    const ep = gridToWorld(enemy.row + 0.48, enemy.colF);
+
     // Crit Boon check
     const critStacks = this.countBoon('crit');
     const isCrit = critStacks > 0 && Math.random() < Math.min(0.65, critStacks * 0.28);
     if (isCrit) {
       dmg = Math.round(dmg * 1.85);
-      const ep = gridToWorld(enemy.row + 0.42, enemy.colF);
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.022);
+      this.screenShake = Math.max(this.screenShake, 4.2);
+      this.spawnHitStar(ep.x, ep.y - 34, 0xffe84d, 30);
+      this.spawnImpactSparks(ep.x, ep.y - 34, 0xffe84d, 7, 300);
       this.spawnFloatingText(ep.x, ep.y - 76, `⚡-${dmg}!`, 0xffe84d);
-      this.spawnBurst(ep.x, ep.y - 34, 0xffe84d, 5, 160);
     }
 
-    const ep = gridToWorld(enemy.row + 0.48, enemy.colF);
-
     // ===== ELEMENTAL REACTIONS (Anime Combo System!) =====
+    let triggeredReaction = false;
     if (element === 'fire' && enemy.slowTimer > 0) {
       // Băng + Lửa => TAN CHẢY! (MELT: 2.2x total damage + steam explosion)
+      triggeredReaction = true;
       const bonus = Math.round(dmg * 1.2);
       dmg += bonus;
       enemy.slowTimer = 0;
       enemy.slowFactor = 1;
       sound.playReaction('melt');
       this.gainSpirit(14);
-      this.screenShake = Math.max(this.screenShake, 8);
-      this.spawnRing(ep.x, ep.y - 30, 0xff9e40, 18, 4.2, 0.36);
-      this.spawnBurst(ep.x, ep.y - 32, 0xfff3e0, 14, 210);
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.032);
+      this.screenShake = Math.max(this.screenShake, 10);
+      this.spawnHitStar(ep.x, ep.y - 32, 0xffae42, 40);
+      this.spawnRing(ep.x, ep.y - 30, 0xfff3d0, 14, 4.6, 0.28);
+      this.spawnRing(ep.x, ep.y - 30, 0xff7b29, 20, 4.4, 0.38);
+      this.spawnImpactSparks(ep.x, ep.y - 32, 0xffae42, 12, 340);
+      this.spawnBurst(ep.x, ep.y - 32, 0xfff3e0, 10, 210);
       this.spawnFloatingText(ep.x, ep.y - 96, `🔥 TAN CHẢY! -${dmg}`, 0xff914d);
     } else if (element === 'pierce' && enemy.slowTimer > 0) {
       // Băng + Đâm => VỠ BĂNG! (SHATTER: freeze solid + ice splash to adjacent lanes)
+      triggeredReaction = true;
       enemy.slowTimer = 0;
       enemy.freezeTimer = Math.max(enemy.freezeTimer, 1.65);
       dmg = Math.round(dmg * 1.45);
       sound.playReaction('shatter');
       this.gainSpirit(14);
-      this.spawnRing(ep.x, ep.y - 30, 0x70ecff, 16, 4.0, 0.34);
-      this.spawnBurst(ep.x, ep.y - 32, 0x9ef6ff, 14, 230);
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.032);
+      this.screenShake = Math.max(this.screenShake, 9);
+      this.spawnHitStar(ep.x, ep.y - 32, 0x9ef6ff, 38);
+      this.spawnRing(ep.x, ep.y - 30, 0xffffff, 14, 4.2, 0.26);
+      this.spawnRing(ep.x, ep.y - 30, 0x70ecff, 18, 4.2, 0.36);
+      this.spawnImpactSparks(ep.x, ep.y - 32, 0x8ef4ff, 14, 360);
       this.spawnFloatingText(ep.x, ep.y - 96, '❄️ VỠ BĂNG!', 0x7beeff);
       for (const other of this.enemies) {
         if (other !== enemy && Math.abs(other.row - enemy.row) <= 1 && Math.abs(other.colF - enemy.colF) <= 1.4) {
           other.hp -= 45;
-          other.hitFlash = 0.1;
+          other.hitFlash = 0.12;
+          other.hitSquash = Math.max(other.hitSquash, 0.65);
           other.slowTimer = Math.max(other.slowTimer, 2.2);
           other.slowFactor = 0.5;
         }
       }
     } else if ((element === 'pea' || element === 'wasabi') && enemy.blossomTimer > 0) {
       // Anh Đào + Matcha/Wasabi => BÃO PHẤN HOA! (VORTEX: pull back & AoE sakura burst)
+      triggeredReaction = true;
       enemy.blossomTimer = 0;
       sound.playReaction('vortex');
       this.gainSpirit(14);
-      this.spawnRing(ep.x, ep.y - 30, 0xff80c0, 20, 4.5, 0.38);
-      this.spawnBurst(ep.x, ep.y - 32, 0xffb7d9, 16, 200);
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.028);
+      this.screenShake = Math.max(this.screenShake, 8.5);
+      this.spawnHitStar(ep.x, ep.y - 32, 0xff94ca, 38);
+      this.spawnRing(ep.x, ep.y - 30, 0xffe4f2, 16, 4.8, 0.28);
+      this.spawnRing(ep.x, ep.y - 30, 0xff70b8, 22, 4.6, 0.4);
+      this.spawnImpactSparks(ep.x, ep.y - 32, 0xff9ed2, 14, 320);
       this.spawnFloatingText(ep.x, ep.y - 96, '🌸 BÃO PHẤN HOA!', 0xff85c0);
       for (const other of this.enemies) {
         if (Math.abs(other.row - enemy.row) <= 1 && Math.abs(other.colF - enemy.colF) <= 1.65) {
           other.hp -= 55;
-          other.hitFlash = 0.1;
-          other.knockbackVel = Math.max(other.knockbackVel, 2.4 * (1 - ENEMIES[other.type].knockbackResist));
+          other.hitFlash = 0.12;
+          other.hitSquash = Math.max(other.hitSquash, 0.7);
+          other.knockbackVel = Math.max(other.knockbackVel, 2.6 * (1 - ENEMIES[other.type].knockbackResist));
         }
       }
     }
 
     enemy.hp -= dmg;
-    enemy.hitFlash = 0.11;
+    enemy.hitFlash = isCrit || triggeredReaction ? 0.15 : 0.11;
+    const impactWeight = triggeredReaction || element === 'fire' ? 1.0 : isCrit || element === 'blossom' || element === 'pierce' ? 0.8 : 0.52;
+    enemy.hitSquash = Math.max(enemy.hitSquash, impactWeight * (1 - def.knockbackResist * 0.35));
     const effectiveImpulse = knockbackImpulse * (1 - def.knockbackResist);
-    enemy.knockbackVel = Math.max(enemy.knockbackVel, effectiveImpulse * 5.2);
-    enemy.hitTilt = 0.18 * (1 - def.knockbackResist * 0.5);
+    enemy.knockbackVel = Math.max(enemy.knockbackVel, effectiveImpulse * 5.6);
+    enemy.hitTilt = 0.22 * (1 - def.knockbackResist * 0.45);
 
     if (element === 'ice') {
       enemy.slowTimer = Math.max(enemy.slowTimer, PLANTS.ice.slowDuration ?? 3.6);
@@ -1803,8 +1953,83 @@ export class GameEngine {
     }
   }
 
+  private spawnHitStar(x: number, y: number, color: number, size: number): void {
+    const star = new Graphics();
+    star.blendMode = 'add';
+    const rot = (Math.random() - 0.5) * 0.6;
+    for (let i = 0; i < 4; i++) {
+      const a = rot + (i / 4) * Math.PI * 2;
+      const rOut = i % 2 === 0 ? size : size * 0.78;
+      star
+        .moveTo(Math.cos(a - 0.22) * (size * 0.16), Math.sin(a - 0.22) * (size * 0.16))
+        .lineTo(Math.cos(a) * rOut, Math.sin(a) * rOut)
+        .lineTo(Math.cos(a + 0.22) * (size * 0.16), Math.sin(a + 0.22) * (size * 0.16))
+        .closePath();
+      star.fill({ color, alpha: 0.92 });
+    }
+    star.circle(0, 0, size * 0.24);
+    star.fill({ color: 0xffffff, alpha: 0.98 });
+    star.position.set(x, y);
+    this.fxLayer.addChild(star);
+    this.particles.push({
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      gravity: 0,
+      life: 0.13,
+      maxLife: 0.13,
+      scale: 0.55,
+      isRing: true,
+      gfx: star,
+    });
+  }
+
+  private spawnImpactSparks(
+    x: number,
+    y: number,
+    color: number,
+    count: number,
+    speed: number,
+    coneAngle?: number,
+  ): void {
+    const maxParticles = this.isMobile ? 58 : 120;
+    const budget = maxParticles - this.particles.length;
+    if (budget <= 0) return;
+    const actualCount = Math.min(budget, this.isMobile ? Math.max(2, Math.ceil(count * 0.65)) : count);
+    for (let i = 0; i < actualCount; i++) {
+      const a = coneAngle !== undefined ? coneAngle + (Math.random() - 0.5) * 1.45 : Math.random() * Math.PI * 2;
+      const spd = (0.45 + Math.random() * 0.75) * speed;
+      const len = 9 + Math.random() * 11;
+      const g = new Graphics();
+      g.blendMode = 'add';
+      g.moveTo(len, 0).lineTo(0, -2.4).lineTo(-len * 0.6, 0).lineTo(0, 2.4).closePath();
+      g.fill({ color, alpha: 0.95 });
+      g.moveTo(len * 0.65, 0).lineTo(-len * 0.2, 0);
+      g.stroke({ color: 0xffffff, width: 1.4 });
+      g.position.set(x, y);
+      g.rotation = a;
+      this.fxLayer.addChild(g);
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 35,
+        gravity: 240,
+        drag: 5.5,
+        life: 0.18 + Math.random() * 0.14,
+        maxLife: 0.32,
+        scale: 1,
+        isRing: false,
+        alignVelocity: true,
+        gfx: g,
+      });
+    }
+  }
+
   private spawnRing(x: number, y: number, color: number, radius: number, expandScale: number, duration: number): void {
     const ring = new Graphics();
+    ring.blendMode = 'add';
     ring.circle(0, 0, radius);
     ring.stroke({ color, width: 5, alpha: 0.92 });
     ring.position.set(x, y);
@@ -2213,10 +2438,14 @@ export class GameEngine {
         }
 
         if (pr.height <= 4) {
-          this.spawnRing(groundPos.x, groundPos.y - 8, 0xff80ab, 18, 3.6, 0.32);
-          this.spawnBurst(groundPos.x, groundPos.y - 10, 0xff9ec2, 18, 220);
+          this.spawnHitStar(groundPos.x, groundPos.y - 12, 0xff94ca, 44);
+          this.spawnRing(groundPos.x, groundPos.y - 8, 0xfff0f6, 12, 4.2, 0.24);
+          this.spawnRing(groundPos.x, groundPos.y - 8, 0xff6da8, 20, 4.0, 0.36);
+          this.spawnImpactSparks(groundPos.x, groundPos.y - 12, 0xff9ec2, 12, 310);
+          this.spawnBurst(groundPos.x, groundPos.y - 10, 0xffc2dc, 10, 210);
           sound.playHit('mortar');
-          this.screenShake = Math.max(this.screenShake, 5.5);
+          this.screenShake = Math.max(this.screenShake, 7.2);
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.018);
 
           for (const e of this.enemies) {
             if (e.row === pr.row && Math.abs(e.colF - pr.colF) <= pr.splashRadius) {
@@ -2241,23 +2470,32 @@ export class GameEngine {
       if (pr.isIce) pr.sprite.rotation += dt * 9;
 
       pr.trailTimer -= dt;
-      if (pr.trailTimer <= 0 && this.particles.length < (this.isMobile ? 45 : 95)) {
-        pr.trailTimer = this.isMobile ? 0.08 : 0.045;
-        const trailCol = pr.isIce ? 0x9cf2ff : pr.kind === 'wasabi' ? 0xcaff5c : 0x96ff6b;
+      if (pr.trailTimer <= 0 && this.particles.length < (this.isMobile ? 48 : 105)) {
+        pr.trailTimer = this.isMobile ? 0.065 : 0.036;
+        const trailCol = pr.isIce ? 0x9cf2ff : pr.kind === 'wasabi' ? 0xcaff5c : 0x8dff6b;
         const tGfx = new Graphics();
-        tGfx.circle(0, 0, pr.kind === 'wasabi' ? 5.5 : 4.5);
-        tGfx.fill({ color: trailCol, alpha: 0.52 });
-        tGfx.position.set(pr.sprite.x - 6, pr.sprite.y);
+        tGfx.blendMode = 'add';
+        if (pr.isIce) {
+          // Sparkling icy frost mote
+          tGfx.moveTo(0, -5).lineTo(4, 0).lineTo(0, 5).lineTo(-4, 0).closePath();
+          tGfx.fill({ color: trailCol, alpha: 0.72 });
+        } else {
+          // Sleek tapered anime speed-streak ribbon behind arrows & bolts
+          const len = pr.kind === 'wasabi' ? 16 : 14;
+          tGfx.moveTo(6, 0).lineTo(-len, -2.6).lineTo(-len, 2.6).closePath();
+          tGfx.fill({ color: trailCol, alpha: 0.6 });
+        }
+        tGfx.position.set(pr.sprite.x - 10, pr.sprite.y);
         this.fxLayer.addChild(tGfx);
         this.particles.push({
-          x: pr.sprite.x - 6,
+          x: pr.sprite.x - 10,
           y: pr.sprite.y,
-          vx: -24,
-          vy: (Math.random() - 0.5) * 18,
+          vx: -30,
+          vy: (Math.random() - 0.5) * 16,
           gravity: 0,
-          life: 0.14,
-          maxLife: 0.14,
-          scale: 0.5,
+          life: 0.13,
+          maxLife: 0.13,
+          scale: 0.6,
           isRing: false,
           gfx: tGfx,
         });
@@ -2270,21 +2508,15 @@ export class GameEngine {
           this.damageEnemy(e, pr.damage, elem, pr.knockback);
           const edef = ENEMIES[e.type];
           sound.playHit(pr.isIce ? 'ice' : edef.isArmored ? 'armor' : 'normal');
-          this.spawnRing(
-            pr.sprite.x,
-            pr.sprite.y,
-            pr.isIce ? 0x9cf2ff : pr.kind === 'wasabi' ? 0xd9ff70 : 0x9eff70,
-            8,
-            2.1,
-            0.18,
-          );
-          this.spawnBurst(
-            pr.sprite.x,
-            pr.sprite.y,
-            pr.isIce ? 0x7ae8ff : pr.kind === 'wasabi' ? 0x9eff3d : 0x79f257,
-            8,
-            130,
-          );
+          const hitCol = pr.isIce ? 0x7ae8ff : pr.kind === 'wasabi' ? 0xc2ff4d : 0x7eff63;
+          this.spawnHitStar(pr.sprite.x + 4, pr.sprite.y, hitCol, pr.kind === 'wasabi' ? 24 : 20);
+          this.spawnRing(pr.sprite.x + 4, pr.sprite.y, hitCol, 7, 2.5, 0.17);
+          this.spawnImpactSparks(pr.sprite.x + 4, pr.sprite.y, hitCol, 6, 260, 0);
+          if (edef.isArmored) {
+            // Bright metallic clang sparks against armored Samurai/Tanuki/Boss!
+            this.spawnImpactSparks(pr.sprite.x, pr.sprite.y, 0xfff3a0, 4, 240, Math.PI);
+          }
+          this.screenShake = Math.max(this.screenShake, pr.kind === 'wasabi' ? 2.4 : 1.5);
 
           // Ricochet Boon: bounce shot to a nearby Yokai in an adjacent lane!
           const ricochetStacks = this.countBoon('ricochet');
@@ -2297,9 +2529,11 @@ export class GameEngine {
               this.damageEnemy(adj, bDmg, elem, pr.knockback * 0.6);
               const ap = gridToWorld(adj.row + 0.42, adj.colF);
               const beam = new Graphics();
+              beam.blendMode = 'add';
               beam.moveTo(pr.sprite.x, pr.sprite.y).lineTo(ap.x, ap.y - 36);
-              beam.stroke({ color: pr.isIce ? 0x7beeff : 0xfff078, width: 4, alpha: 0.9 });
+              beam.stroke({ color: pr.isIce ? 0x7beeff : 0xfff078, width: 5, alpha: 0.92 });
               this.fxLayer.addChild(beam);
+              this.spawnHitStar(ap.x, ap.y - 36, 0xfff078, 18);
               this.particles.push({
                 x: 0,
                 y: 0,
@@ -2349,9 +2583,17 @@ export class GameEngine {
         }
         sound.playKill();
         const burstColor =
-          e.type === 'slime' ? 0xb388ff : e.type === 'kappa' ? 0x66e07a : e.type === 'ghost' ? 0xe091ff : e.type === 'boss' ? 0xff7043 : 0x90a4ae;
-        this.spawnRing(pos.x, pos.y - 34, burstColor, 14, 2.8, 0.3);
-        this.spawnBurst(pos.x, pos.y - 32, burstColor, 18, 195);
+          e.type === 'slime' ? 0xb388ff : e.type === 'kappa' ? 0x66e07a : e.type === 'ghost' ? 0xe091ff : e.type === 'boss' ? 0xff7043 : 0xb0bec5;
+        this.spawnHitStar(pos.x, pos.y - 34, 0xffffff, def.isBoss ? 58 : 34);
+        this.spawnRing(pos.x, pos.y - 34, 0xffffff, 10, def.isBoss ? 5.2 : 3.2, 0.22);
+        this.spawnRing(pos.x, pos.y - 34, burstColor, 16, def.isBoss ? 5.8 : 3.4, 0.34);
+        this.spawnImpactSparks(pos.x, pos.y - 32, burstColor, def.isBoss ? 18 : 10, def.isBoss ? 360 : 260);
+        this.spawnBurst(pos.x, pos.y - 32, burstColor, def.isBoss ? 18 : 10, 195);
+        this.screenShake = Math.max(this.screenShake, def.isBoss ? 18 : def.isArmored ? 5.5 : 3.2);
+        if (def.isBoss) {
+          this.hitstopTimer = 0.06;
+          this.screenFlashAlpha = Math.max(this.screenFlashAlpha, 0.42);
+        }
         this.spawnFloatingText(pos.x, pos.y - 70, `+${def.score}`, 0xfff3b0);
         if (def.sunDrop > 0) {
           this.spawnSunOrb(pos.x, pos.y - 38, pos.y + 4, def.sunDrop, true);
@@ -2386,6 +2628,8 @@ export class GameEngine {
         e.knockbackVel = 0;
       }
       e.hitTilt *= Math.exp(-10 * dt);
+      e.hitSquash *= Math.exp(-15 * dt);
+      if (e.hitSquash < 0.005) e.hitSquash = 0;
 
       const moveFactor = e.freezeTimer > 0 ? 0 : e.slowFactor;
 
@@ -2412,12 +2656,15 @@ export class GameEngine {
       e.container.position.set(pos.x, pos.y + 8 + floatY);
       e.shadow.position.set(0, -floatY);
       e.container.zIndex = pos.y + 8;
-      e.sprite.scale.set(baseScale);
+      // Elastic anime impact squash-and-stretch recoil!
+      const sx = baseScale * (1 - e.hitSquash * 0.28);
+      const sy = baseScale * (1 + e.hitSquash * 0.24);
+      e.sprite.scale.set(sx, sy);
 
       if (e.hitFlash > 0) {
         e.hitFlash -= dt;
-        e.sprite.tint = 0xffffff;
-        e.sprite.alpha = 0.68;
+        e.sprite.tint = 0xfff5d6;
+        e.sprite.alpha = 0.78;
       } else {
         e.sprite.alpha = 1;
         e.sprite.tint =
@@ -2500,16 +2747,56 @@ export class GameEngine {
   private updateSunOrbs(dt: number): void {
     for (let i = this.sunOrbs.length - 1; i >= 0; i--) {
       const orb = this.sunOrbs[i];
+      orb.age += dt;
+
+      // Multi-layer radiant Hikari Sun animations (breathing halo + counter-rotating rays/star + orbiters!)
+      const breathe = 0.92 + Math.sin(orb.age * 5.2) * 0.16;
+      orb.halo.scale.set(breathe);
+      orb.outerRays.rotation = orb.age * 0.85;
+      orb.outerRays.scale.set(0.96 + Math.sin(orb.age * 4.1) * 0.07);
+      orb.innerFlare.rotation = -orb.age * 1.65;
+      orb.innerFlare.scale.set(0.84 + Math.sin(orb.age * 7.8) * 0.2);
+      orb.orbiters.rotation = orb.age * 2.5;
+
       if (orb.collecting) {
-        orb.collectProgress += dt * 3.3;
+        orb.collectProgress += dt * 2.75;
         const t = Math.min(1, orb.collectProgress);
         const ease = 1 - Math.pow(1 - t, 3);
-        orb.x = orb.startX + (84 - orb.startX) * ease;
-        orb.y = orb.startY + (44 - orb.startY) * ease;
+        const inv = 1 - ease;
+        // Graceful quadratic Bezier curve into the Sun Bank
+        const endX = 84;
+        const endY = 44;
+        orb.x = inv * inv * orb.startX + 2 * inv * ease * orb.ctrlX + ease * ease * endX;
+        orb.y = inv * inv * orb.startY + 2 * inv * ease * orb.ctrlY + ease * ease * endY;
         orb.container.position.set(orb.x, orb.y);
-        orb.container.scale.set(1 - ease * 0.45);
-        orb.container.alpha = 1 - ease * 0.4;
+        orb.container.scale.set(1.08 - ease * 0.56);
+        orb.container.alpha = 1 - ease * 0.25;
+
+        orb.sparkTimer -= dt;
+        if (orb.sparkTimer <= 0 && this.particles.length < (this.isMobile ? 52 : 110)) {
+          orb.sparkTimer = 0.045;
+          const sp = new Graphics();
+          sp.blendMode = 'add';
+          sp.circle(0, 0, 3.8);
+          sp.fill({ color: 0xffe87d, alpha: 0.85 });
+          sp.position.set(orb.x, orb.y);
+          this.fxLayer.addChild(sp);
+          this.particles.push({
+            x: orb.x,
+            y: orb.y,
+            vx: (Math.random() - 0.5) * 35,
+            vy: (Math.random() - 0.5) * 35,
+            gravity: 0,
+            life: 0.22,
+            maxLife: 0.22,
+            scale: 0.6,
+            isRing: false,
+            gfx: sp,
+          });
+        }
+
         if (t >= 1) {
+          this.spawnRing(endX, endY, 0xffe87d, 10, 2.4, 0.22);
           this.sunLayer.removeChild(orb.container);
           orb.container.destroy({ children: true });
           this.sunOrbs.splice(i, 1);
@@ -2517,7 +2804,6 @@ export class GameEngine {
         continue;
       }
 
-      orb.age += dt;
       if (orb.y < orb.targetY || orb.vy < 0) {
         orb.x += orb.vx * dt;
         orb.y += orb.vy * dt;
@@ -2528,10 +2814,46 @@ export class GameEngine {
           orb.vy = 0;
         }
       } else {
-        orb.y = orb.targetY + Math.sin(orb.age * 4) * 3;
+        orb.y = orb.targetY + Math.sin(orb.age * 3.8) * 4.2;
       }
       orb.container.position.set(orb.x, orb.y);
-      orb.container.rotation = orb.age * 0.6;
+
+      // Elastic spring pop-in on spawn (0.25 -> 1.15 -> 1.0)
+      if (orb.age < 0.34) {
+        const p = orb.age / 0.34;
+        const popScale = 1 + Math.sin(p * Math.PI) * 0.18 - (1 - p) * (1 - p) * 0.72;
+        orb.container.scale.set(popScale);
+      } else {
+        orb.container.scale.set(1 + Math.sin(orb.age * 4.2) * 0.045);
+      }
+
+      // Gentle ambient golden sparkle dust while floating
+      orb.sparkTimer -= dt;
+      if (orb.sparkTimer <= 0 && this.particles.length < (this.isMobile ? 48 : 95)) {
+        orb.sparkTimer = this.isMobile ? 0.55 : 0.36;
+        const ang = Math.random() * Math.PI * 2;
+        const rx = orb.x + Math.cos(ang) * (12 + Math.random() * 10);
+        const ry = orb.y + Math.sin(ang) * (12 + Math.random() * 10);
+        const sp = new Graphics();
+        sp.blendMode = 'add';
+        sp.moveTo(0, -4).lineTo(3, 0).lineTo(0, 4).lineTo(-3, 0).closePath();
+        sp.fill({ color: 0xfff3a8, alpha: 0.9 });
+        sp.position.set(rx, ry);
+        this.fxLayer.addChild(sp);
+        this.particles.push({
+          x: rx,
+          y: ry,
+          vx: (Math.random() - 0.5) * 18,
+          vy: -26 - Math.random() * 20,
+          gravity: 0,
+          life: 0.45,
+          maxLife: 0.45,
+          scale: 0.85,
+          isRing: false,
+          gfx: sp,
+        });
+      }
+
       // Auto-collect after 3.2s once landed for effortless mobile play!
       if (orb.age >= 3.2 && orb.vy === 0) {
         this.collectSun(orb);
@@ -2555,10 +2877,18 @@ export class GameEngine {
         this.particles.splice(i, 1);
         continue;
       }
+      if (pt.drag) {
+        const damp = Math.exp(-pt.drag * dt);
+        pt.vx *= damp;
+        pt.vy *= damp;
+      }
       pt.vy += pt.gravity * dt;
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
       pt.gfx.position.set(pt.x, pt.y);
+      if (pt.alignVelocity && (Math.abs(pt.vx) > 2 || Math.abs(pt.vy) > 2)) {
+        pt.gfx.rotation = Math.atan2(pt.vy, pt.vx);
+      }
       const t = pt.life / pt.maxLife;
       pt.gfx.alpha = t;
       if (pt.isRing) {
@@ -2579,9 +2909,12 @@ export class GameEngine {
         this.floatingTexts.splice(i, 1);
         continue;
       }
-      ft.y += ft.vy * dt;
+      const elapsed = ft.maxLife - ft.life;
+      ft.y += ft.vy * dt * (elapsed < 0.14 ? 1.35 : 0.85);
       ft.text.position.set(ft.x, ft.y);
-      ft.text.alpha = Math.min(1, (ft.life / ft.maxLife) * 1.4);
+      const pop = elapsed < 0.14 ? 1.42 - (elapsed / 0.14) * 0.42 : 1.0;
+      ft.text.scale.set(pop);
+      ft.text.alpha = Math.min(1, (ft.life / ft.maxLife) * 1.45);
     }
   }
 
