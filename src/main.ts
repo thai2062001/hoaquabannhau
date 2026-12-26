@@ -32,6 +32,7 @@ const activeDeckEl = document.getElementById('active-deck')!;
 const waveLabel = document.getElementById('wave-label')!;
 const waveProgress = document.getElementById('wave-progress')!;
 const rendererBadge = document.getElementById('renderer-badge')!;
+const comboBtn = document.getElementById('combo-btn')!;
 const speedBtn = document.getElementById('speed-btn')!;
 const bgmBtn = document.getElementById('bgm-btn')!;
 const muteBtn = document.getElementById('mute-btn')!;
@@ -46,6 +47,8 @@ const modeCampaignBtn = document.getElementById('mode-campaign')!;
 const modeEndlessBtn = document.getElementById('mode-endless')!;
 const unlockAllBtn = document.getElementById('unlock-all-btn')!;
 const pauseOverlay = document.getElementById('pause-overlay')!;
+const comboOverlay = document.getElementById('combo-overlay')!;
+const comboCloseBtn = document.getElementById('combo-close-btn')!;
 const endOverlay = document.getElementById('end-overlay')!;
 const endEmoji = document.getElementById('end-emoji')!;
 const endTitle = document.getElementById('end-title')!;
@@ -85,6 +88,8 @@ let inspectedBoonTip = '';
 let inspectedBoonUntil = 0;
 let bannerTimeout: number | undefined;
 let portraitDismissed = false;
+let comboModalOpen = false;
+let pausedByComboModal = false;
 
 async function toggleFullscreen(lockLandscape = false): Promise<void> {
   try {
@@ -127,10 +132,10 @@ function buildLevelSelector(engine: GameEngine): void {
     const st = STAGES[lvl.stage];
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'level-btn';
+    btn.className = `level-btn${lvl.elementalTrial ? ' level-trial' : ''}`;
     btn.id = `level-${lvl.id}`;
     btn.innerHTML = `
-      <span class="level-num">${st.icon} V${lvl.id}</span>
+      <span class="level-num">${st.icon} ${lvl.shortTitle}</span>
       <span class="level-sub">${lvl.waves.length} đợt</span>
     `;
     btn.addEventListener('click', () => engine.setLevel(lvl.id));
@@ -170,6 +175,7 @@ function buildSeedBar(engine: GameEngine): void {
     btn.title = `${def.name} (${def.cost} nắng, phím ${def.hotkey}) — ${def.desc}`;
     btn.innerHTML = `
       <span class="seed-hotkey">${def.hotkey}</span>
+      ${def.elementBadge ? `<span class="seed-elem" aria-hidden="true">${def.elementBadge}</span>` : ''}
       <img src="${def.sprite}" alt="${def.name}" />
       <span class="seed-cost">☀${def.cost}</span>
       <div class="seed-cooldown"></div>
@@ -197,7 +203,7 @@ function renderLevelPreview(snap: HudSnapshot): void {
     const st = STAGES[snap.stage];
     levelPreview.innerHTML = `
       <span class="level-preview-pill">${st.icon} <strong>${st.name}</strong></span>
-      <span class="level-preview-pill">• Full 9 tướng • 14 thẻ bài nâng cấp ★3!</span>
+      <span class="level-preview-pill">• Full 9 tướng • Đợt 3+ có 🛡 Giáp Nguyên Tố!</span>
     `;
     return;
   }
@@ -212,6 +218,11 @@ function renderLevelPreview(snap: HudSnapshot): void {
       reward
         ? `<span class="level-preview-pill">🎁 <img src="${reward.sprite}" alt="${reward.name}" /> Mở ${reward.name}</span>`
         : `<span class="level-preview-pill">👑 Đại Chiến Cuối!</span>`
+    }
+    ${
+      lvl.elementalTrial && lvl.elementalHint
+        ? `<span class="level-preview-pill level-preview-trial">🧪 ${lvl.elementalHint}</span>`
+        : ''
     }
   `;
 }
@@ -330,7 +341,7 @@ function renderHud(snap: HudSnapshot): void {
 
   hud.classList.remove('hidden');
   titleOverlay.classList.add('hidden');
-  pauseOverlay.classList.toggle('hidden', snap.mode !== 'paused');
+  pauseOverlay.classList.toggle('hidden', snap.mode !== 'paused' || comboModalOpen);
   boonOverlay.classList.toggle('hidden', snap.mode !== 'boon');
   if (snap.mode === 'playing' || snap.mode === 'paused' || snap.mode === 'boon') {
     endOverlay.classList.add('hidden');
@@ -534,11 +545,36 @@ async function bootstrap(): Promise<void> {
   shovelBtn.addEventListener('click', () => engine.toggleShovel());
   boonRerollBtn.addEventListener('click', () => engine.rerollBoons());
   skipPrepBtn.addEventListener('click', () => engine.skipPrepPhase());
+  const toggleComboModal = (open?: boolean) => {
+    const next = open ?? !comboModalOpen;
+    comboModalOpen = next;
+    comboOverlay.classList.toggle('hidden', !next);
+    if (next) {
+      if (engine.getMode() === 'playing') {
+        pausedByComboModal = true;
+        engine.setPaused(true);
+      }
+      // Keep Pause modal hidden while viewing Combo modal
+      pauseOverlay.classList.add('hidden');
+    } else if (pausedByComboModal) {
+      pausedByComboModal = false;
+      if (engine.getMode() === 'paused') engine.setPaused(false);
+    }
+  };
+
+  comboBtn.addEventListener('click', () => toggleComboModal());
+  comboCloseBtn.addEventListener('click', () => toggleComboModal(false));
+  comboOverlay.addEventListener('click', (ev) => {
+    if (ev.target === comboOverlay) toggleComboModal(false);
+  });
   speedBtn.addEventListener('click', () => engine.toggleSpeed());
   bgmBtn.addEventListener('click', () => engine.toggleBgm());
   muteBtn.addEventListener('click', () => engine.toggleMute());
   fullscreenBtn.addEventListener('click', () => void toggleFullscreen(false));
-  pauseBtn.addEventListener('click', () => engine.togglePause());
+  pauseBtn.addEventListener('click', () => {
+    if (comboModalOpen) toggleComboModal(false);
+    engine.togglePause();
+  });
 
   rotateFullscreenBtn.addEventListener('click', () => {
     portraitDismissed = true;
@@ -564,9 +600,14 @@ async function bootstrap(): Promise<void> {
       engine.triggerUltimate();
     } else if (key === 'enter') {
       engine.skipPrepPhase();
+    } else if (key === 'c') {
+      toggleComboModal();
     } else if (key === 'm') engine.toggleMove();
     else if (key === 'x') engine.toggleShovel();
-    else if (key === 'escape' || key === 'p') engine.togglePause();
+    else if (key === 'escape' || key === 'p') {
+      if (comboModalOpen) toggleComboModal(false);
+      else engine.togglePause();
+    }
   });
 
   await engine.init();

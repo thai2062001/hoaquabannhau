@@ -257,24 +257,78 @@ class SoundEngine {
     sub.stop(t + 0.33);
   }
 
-  /** Distinct chime/crack for Melt, Shatter, or Sakura Vortex reactions */
-  public playReaction(kind: 'melt' | 'shatter' | 'vortex'): void {
-    if (!this.canPlay(`react_${kind}`, 95)) return;
+  /** Distinct anime chimes & shatters for all 6 Elemental Reactions + Elemental Ward Break */
+  public playReaction(
+    kind: 'melt' | 'shatter' | 'vortex' | 'superconduct' | 'overload' | 'bloom_burn' | 'ward_break',
+  ): void {
+    if (!this.canPlay(`react_${kind}`, kind === 'ward_break' ? 110 : 85)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const t = ctx.currentTime;
+
+    if (kind === 'ward_break') {
+      // Crisp crystalline barrier shatter + satisfying low break punch!
+      [2100, 2950, 3820].forEach((f, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, t + i * 0.018);
+        osc.frequency.exponentialRampToValueAtTime(f * 0.62, t + i * 0.018 + 0.19);
+        g.gain.setValueAtTime(0.08, t + i * 0.018);
+        g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.018 + 0.21);
+        osc.connect(g).connect(ctx.destination);
+        osc.start(t + i * 0.018);
+        osc.stop(t + i * 0.018 + 0.22);
+      });
+      const sub = ctx.createOscillator();
+      const sg = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(160, t);
+      sub.frequency.exponentialRampToValueAtTime(48, t + 0.16);
+      sg.gain.setValueAtTime(0.16, t);
+      sg.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      sub.connect(sg).connect(ctx.destination);
+      sub.start(t);
+      sub.stop(t + 0.19);
+      return;
+    }
+
+    if (kind === 'overload') {
+      // Thunder-fire shock blast!
+      const boom = ctx.createOscillator();
+      const bg = ctx.createGain();
+      boom.type = 'sawtooth';
+      boom.frequency.setValueAtTime(185, t);
+      boom.frequency.exponentialRampToValueAtTime(42, t + 0.24);
+      bg.gain.setValueAtTime(0.18, t);
+      bg.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+      boom.connect(bg).connect(ctx.destination);
+      boom.start(t);
+      boom.stop(t + 0.27);
+    }
+
     const freqs =
-      kind === 'shatter' ? [1480, 2217, 2960] : kind === 'melt' ? [520, 780, 1170] : [660, 880, 1320];
+      kind === 'shatter'
+        ? [1480, 2217, 2960]
+        : kind === 'superconduct'
+          ? [1180, 1760, 2640]
+          : kind === 'overload'
+            ? [440, 880, 1320]
+            : kind === 'bloom_burn'
+              ? [587, 880, 1480]
+              : kind === 'melt'
+                ? [520, 780, 1170]
+                : [660, 880, 1320];
     freqs.forEach((f, i) => {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
-      osc.type = kind === 'shatter' ? 'triangle' : 'sine';
-      osc.frequency.setValueAtTime(f, t + i * 0.025);
-      g.gain.setValueAtTime(0.07, t + i * 0.025);
-      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.025 + 0.22);
+      osc.type = kind === 'shatter' || kind === 'superconduct' ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(f, t + i * 0.022);
+      g.gain.setValueAtTime(0.075, t + i * 0.022);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.022 + 0.22);
       osc.connect(g).connect(ctx.destination);
-      osc.start(t + i * 0.025);
-      osc.stop(t + i * 0.025 + 0.24);
+      osc.start(t + i * 0.022);
+      osc.stop(t + i * 0.022 + 0.24);
     });
   }
 

@@ -164,9 +164,15 @@ interface EnemyEntity {
   slowFactor: number;
   freezeTimer: number;
   blossomTimer: number;
+  voltTimer: number;
+  shredTimer: number;
   burnTimer: number;
+  burnDps: number;
+  burnTickTimer: number;
   burnFxTimer: number;
   thornsFxTimer: number;
+  hasWard: boolean;
+  wardBrokenTimer: number;
   hitFlash: number;
   attacking: boolean;
   walkPhase: number;
@@ -180,6 +186,8 @@ interface EnemyEntity {
   hpBg: Sprite;
   hpTrail: Sprite;
   hpFill: Sprite;
+  wardIcon: Sprite;
+  auraIcon: Sprite;
 }
 
 interface ProjectileEntity {
@@ -691,6 +699,64 @@ export class GameEngine {
       g.fill({ color: 0xd8fbff, alpha: 0.95 });
       g.moveTo(0, -6).lineTo(2.5, 0).lineTo(0, 6).lineTo(-2.5, 0).closePath();
       g.fill({ color: 0xffffff, alpha: 0.98 });
+    });
+
+    // Crisp GPU Elemental Aura & Ward/Shred Badges (mounted beside enemy HP bars — ZERO rebuilds!)
+    bake('aura_ice', (g) => {
+      g.circle(0, 0, 10.5);
+      g.fill({ color: 0x0b3a54, alpha: 0.92 });
+      g.stroke({ color: 0x70ecff, width: 2.2 });
+      g.moveTo(0, -6.5).lineTo(0, 6.5);
+      g.moveTo(-5.8, -3.2).lineTo(5.8, 3.2);
+      g.moveTo(-5.8, 3.2).lineTo(5.8, -3.2);
+      g.stroke({ color: 0xd8fbff, width: 2, cap: 'round' });
+    });
+
+    bake('aura_fire', (g) => {
+      g.circle(0, 0, 10.5);
+      g.fill({ color: 0x4a1608, alpha: 0.92 });
+      g.stroke({ color: 0xff8a3d, width: 2.2 });
+      g.moveTo(0, -7).quadraticCurveTo(6.5, 0, 0, 6.5).quadraticCurveTo(-6.5, 0, 0, -7).closePath();
+      g.fill({ color: 0xff6d24 });
+      g.moveTo(0, -3).quadraticCurveTo(3.2, 1, 0, 5.2).quadraticCurveTo(-3.2, 1, 0, -3).closePath();
+      g.fill({ color: 0xffe46b });
+    });
+
+    bake('aura_blossom', (g) => {
+      g.circle(0, 0, 10.5);
+      g.fill({ color: 0x4d1532, alpha: 0.92 });
+      g.stroke({ color: 0xff94ca, width: 2.2 });
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+        g.circle(Math.cos(a) * 4.2, Math.sin(a) * 4.2, 2.8);
+      }
+      g.fill({ color: 0xffb3dc });
+      g.circle(0, 0, 2.2);
+      g.fill({ color: 0xfff3a8 });
+    });
+
+    bake('aura_volt', (g) => {
+      g.circle(0, 0, 10.5);
+      g.fill({ color: 0x3b3208, alpha: 0.92 });
+      g.stroke({ color: 0xffe84d, width: 2.2 });
+      g.moveTo(1.5, -7).lineTo(-4.5, 0.8).lineTo(0.2, 0.8).lineTo(-1.8, 7).lineTo(4.8, -1).lineTo(0.2, -1).closePath();
+      g.fill({ color: 0xfff066 });
+    });
+
+    bake('aura_ward', (g) => {
+      g.moveTo(0, -10.5).lineTo(9, -6).lineTo(7.5, 3.5).lineTo(0, 10.5).lineTo(-7.5, 3.5).lineTo(-9, -6).closePath();
+      g.fill({ color: 0x5c36b5, alpha: 0.96 });
+      g.stroke({ color: 0xd9c2ff, width: 2.2 });
+      g.moveTo(0, -6.5).lineTo(4.5, -3.5).lineTo(3.5, 2).lineTo(0, 6).lineTo(-3.5, 2).lineTo(-4.5, -3.5).closePath();
+      g.fill({ color: 0xb794ff, alpha: 0.85 });
+    });
+
+    bake('aura_shred', (g) => {
+      g.moveTo(0, -10.5).lineTo(9, -6).lineTo(7.5, 3.5).lineTo(0, 10.5).lineTo(-7.5, 3.5).lineTo(-9, -6).closePath();
+      g.fill({ color: 0x701a1a, alpha: 0.94 });
+      g.stroke({ color: 0xffb84d, width: 2.2 });
+      g.moveTo(-4, -6).lineTo(1, -1).lineTo(-2, 2).lineTo(4, 7);
+      g.stroke({ color: 0xfff08a, width: 2.4, cap: 'round' });
     });
 
     bake('spark', (g) => {
@@ -1517,6 +1583,10 @@ export class GameEngine {
     this.clearEntities();
     this.mode = 'title';
     this.emitHud();
+  }
+
+  public getMode(): GameMode {
+    return this.mode;
   }
 
   public setPaused(paused: boolean): void {
@@ -2554,7 +2624,20 @@ export class GameEngine {
     flashSprite.visible = false;
     container.addChild(flashSprite);
 
-    // Zero-rebuild GPU Sprite HP Bar with delayed white-drain trail!
+    // Determine Elemental Ward (🛡 Giáp Kháng Thường) on Elemental Trial stages (V4–V8, Wave 2+ ramp!) & Endless Wave 3+
+    let hasWard = false;
+    if (this.variant === 'campaign') {
+      const lvl = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, this.levelId - 1))];
+      if (lvl.elementalTrial && this.waveIndex >= 1) {
+        const waveRamp = this.waveIndex === 1 ? 0.65 : 1.0;
+        hasWard = def.isBoss || def.isArmored || Math.random() < (lvl.wardChance ?? 0.6) * waveRamp;
+      }
+    } else if (this.waveIndex >= 2) {
+      const endlessChance = Math.min(0.68, (this.waveIndex - 1) * 0.14);
+      hasWard = def.isBoss || def.isArmored || Math.random() < endlessChance;
+    }
+
+    // Zero-rebuild GPU Sprite HP Bar with delayed white-drain trail + Ward/Aura badges!
     const hpBarWidth = type === 'boss' ? 82 : type === 'tanuki' ? 64 : 54;
     const hpY = (type === 'boss' ? -160 : -122) * sc;
     const hpBg = new Sprite(Texture.WHITE);
@@ -2564,7 +2647,7 @@ export class GameEngine {
     hpBg.tint = 0x221010;
     hpBg.alpha = 0.9;
     hpBg.position.set(0, hpY);
-    hpBg.visible = type === 'boss';
+    hpBg.visible = type === 'boss' || hasWard;
     container.addChild(hpBg);
 
     const hpTrail = new Sprite(Texture.WHITE);
@@ -2580,10 +2663,24 @@ export class GameEngine {
     hpFill.anchor.set(0, 0.5);
     hpFill.width = hpBarWidth - 3;
     hpFill.height = 6.5;
-    hpFill.tint = 0xff4949;
+    hpFill.tint = hasWard ? 0xa584ff : 0xff4949;
     hpFill.position.set(-hpBarWidth * 0.5 + 1.5, hpY);
-    hpFill.visible = type === 'boss';
+    hpFill.visible = type === 'boss' || hasWard;
     container.addChild(hpFill);
+
+    const wardIcon = new Sprite(this.vfxTex.aura_ward);
+    wardIcon.anchor.set(0.5);
+    wardIcon.scale.set(0.76);
+    wardIcon.position.set(-hpBarWidth * 0.5 - 11, hpY);
+    wardIcon.visible = hasWard;
+    container.addChild(wardIcon);
+
+    const auraIcon = new Sprite(this.vfxTex.aura_ice);
+    auraIcon.anchor.set(0.5);
+    auraIcon.scale.set(0.76);
+    auraIcon.position.set(hpBarWidth * 0.5 + 11, hpY);
+    auraIcon.visible = false;
+    container.addChild(auraIcon);
 
     const maxHp = Math.round(def.hp * hpMult);
     this.entityLayer.addChild(container);
@@ -2610,9 +2707,15 @@ export class GameEngine {
       slowFactor: 1,
       freezeTimer: 0,
       blossomTimer: 0,
+      voltTimer: 0,
+      shredTimer: 0,
       burnTimer: 0,
+      burnDps: 0,
+      burnTickTimer: 0.45,
       burnFxTimer: 0,
       thornsFxTimer: 0,
+      hasWard,
+      wardBrokenTimer: 0,
       hitFlash: 0,
       attacking: false,
       walkPhase: Math.random() * Math.PI * 2,
@@ -2626,6 +2729,8 @@ export class GameEngine {
       hpBg,
       hpTrail,
       hpFill,
+      wardIcon,
+      auraIcon,
     });
   }
 
@@ -3034,49 +3139,158 @@ export class GameEngine {
       this.spawnImpactSparks(ep.x + 6, ep.y - 34, 0xffe84d, 6, 340, 0);
     }
 
-    // ===== ELEMENTAL REACTIONS (Anime Combo System!) =====
+    // ===== ELEMENTAL REACTIONS 2.0 (6 Bidirectional Anime Combos!) =====
     let triggeredReaction = false;
-    if (element === 'fire' && enemy.slowTimer > 0) {
+    const hasIce = enemy.slowTimer > 0;
+    const hasFire = enemy.burnTimer > 0;
+    const hasVolt = enemy.voltTimer > 0;
+    const hasBlossom = enemy.blossomTimer > 0;
+
+    if ((element === 'fire' && hasIce) || (element === 'ice' && hasFire)) {
+      // 1) 🔥 TAN CHẢY! (Băng ↔ Lửa — 2 chiều, 2.15× ST + nổ hơi nóng!)
       triggeredReaction = true;
-      const bonus = Math.round(dmg * 1.2);
-      dmg += bonus;
+      dmg = Math.round(dmg * 2.15);
       enemy.slowTimer = 0;
       enemy.slowFactor = 1;
+      enemy.burnTimer = 0;
       sound.playReaction('melt');
       this.gainSpirit(14);
-      this.screenShake = Math.max(this.screenShake, 9);
-      this.spawnHitStar(ep.x, ep.y - 32, 0xffae42, 40);
-      this.spawnRing(ep.x, ep.y - 30, 0xfff3d0, 14, 4.4, 0.28);
-      this.spawnRing(ep.x, ep.y - 30, 0xff7b29, 20, 4.2, 0.36);
-      this.spawnImpactSparks(ep.x, ep.y - 32, 0xffae42, 8, 320);
-      this.spawnFloatingText(ep.x, ep.y - 102, '🔥 TAN CHẢY!', 0xff914d);
-    } else if (element === 'pierce' && enemy.slowTimer > 0) {
+      this.screenShake = Math.max(this.screenShake, 9.5);
+      this.spawnHitStar(ep.x, ep.y - 32, 0xffae42, 42);
+      this.spawnRing(ep.x, ep.y - 30, 0xfff3d0, 14, 4.6, 0.28);
+      this.spawnRing(ep.x, ep.y - 30, 0xff7b29, 20, 4.4, 0.36);
+      this.spawnImpactSparks(ep.x, ep.y - 32, 0xffae42, 9, 340);
+      this.spawnFloatingText(ep.x, ep.y - 106, '🔥 TAN CHẢY!', 0xff914d);
+    } else if (element === 'pierce' && hasIce) {
+      // 2) ❄️ VỠ BĂNG! (Băng + Măng Trúc/Phong — 1.55× ST + Đóng băng 1.7s + nổ mảnh băng 65% ST!)
       triggeredReaction = true;
       enemy.slowTimer = 0;
-      enemy.freezeTimer = Math.max(enemy.freezeTimer, 1.65);
-      dmg = Math.round(dmg * 1.45);
+      enemy.freezeTimer = Math.max(enemy.freezeTimer, 1.7);
+      dmg = Math.round(dmg * 1.55);
+      const aoeDmg = Math.max(38, Math.round(dmg * 0.65));
       sound.playReaction('shatter');
       this.gainSpirit(14);
-      this.screenShake = Math.max(this.screenShake, 8);
-      this.spawnHitStar(ep.x, ep.y - 32, 0x9ef6ff, 38);
-      this.spawnFrostSnowflake(ep.x, ep.y - 32, 1.35);
-      this.spawnIceShards(ep.x, ep.y - 32, 5);
-      this.spawnRing(ep.x, ep.y - 30, 0x70ecff, 18, 4.0, 0.35);
+      this.screenShake = Math.max(this.screenShake, 8.5);
+      this.spawnHitStar(ep.x, ep.y - 32, 0x9ef6ff, 40);
+      this.spawnFrostSnowflake(ep.x, ep.y - 32, 1.4);
+      this.spawnIceShards(ep.x, ep.y - 32, 6);
+      this.spawnRing(ep.x, ep.y - 30, 0x70ecff, 18, 4.2, 0.35);
       this.spawnImpactSparks(ep.x, ep.y - 32, 0x8ef4ff, 8, 340);
-      this.spawnFloatingText(ep.x, ep.y - 102, '❄️ VỠ BĂNG!', 0x7beeff);
+      this.spawnFloatingText(ep.x, ep.y - 106, '❄️ VỠ BĂNG!', 0x7beeff);
       for (const other of this.enemies) {
-        if (other !== enemy && Math.abs(other.row - enemy.row) <= 1 && Math.abs(other.colF - enemy.colF) <= 1.4) {
-          other.hp -= 45;
-          other.trailDelay = Math.max(other.trailDelay, 0.2);
-          other.hitFlash = 0.13;
+        if (other !== enemy && other.hp > 0 && Math.abs(other.row - enemy.row) <= 1 && Math.abs(other.colF - enemy.colF) <= 1.55) {
+          other.hp -= aoeDmg;
+          other.trailDelay = Math.max(other.trailDelay, 0.22);
+          other.hitFlash = 0.14;
           other.hitSquash = Math.max(other.hitSquash, 0.65);
-          other.slowTimer = Math.max(other.slowTimer, 2.2);
-          other.slowFactor = 0.5;
+          other.slowTimer = Math.max(other.slowTimer, 2.6);
+          other.slowFactor = 0.48;
+          if (other.hasWard && other.wardBrokenTimer <= 0) {
+            other.wardBrokenTimer = 6.5;
+            other.shredTimer = Math.max(other.shredTimer, 6.5);
+          }
         }
       }
-    } else if ((element === 'pea' || element === 'wasabi') && enemy.blossomTimer > 0) {
+    } else if ((element === 'wasabi' && hasIce) || (element === 'ice' && hasVolt)) {
+      // 3) ⚡ SIÊU DẪN! (Băng ↔ Lôi Quất — 1.45× ST + giật sét lan 3 địch + Phá Giáp +35% ST 5.5s!)
+      triggeredReaction = true;
+      enemy.slowTimer = 0;
+      enemy.voltTimer = 0;
+      enemy.shredTimer = Math.max(enemy.shredTimer, 5.5);
+      dmg = Math.round(dmg * 1.45);
+      const chainDmg = Math.max(36, Math.round(dmg * 0.6));
+      sound.playReaction('superconduct');
+      this.gainSpirit(14);
+      this.screenShake = Math.max(this.screenShake, 8);
+      this.spawnHitStar(ep.x, ep.y - 32, 0xb8f3ff, 40);
+      this.spawnRing(ep.x, ep.y - 30, 0x7beeff, 18, 4.4, 0.34);
+      this.spawnRing(ep.x, ep.y - 30, 0xffe45e, 14, 3.8, 0.28);
+      this.spawnImpactSparks(ep.x, ep.y - 32, 0x9cf4ff, 8, 340);
+      this.spawnFloatingText(ep.x, ep.y - 106, '⚡ SIÊU DẪN!', 0x9cf4ff);
+      let chained = 0;
+      for (const other of this.enemies) {
+        if (
+          other !== enemy &&
+          other.hp > 0 &&
+          chained < 3 &&
+          Math.abs(other.row - enemy.row) <= 1 &&
+          Math.abs(other.colF - enemy.colF) <= 2.2
+        ) {
+          chained++;
+          other.hp -= chainDmg;
+          other.shredTimer = Math.max(other.shredTimer, 5.5);
+          if (other.hasWard && other.wardBrokenTimer <= 0) {
+            other.wardBrokenTimer = 6.5;
+          }
+          other.trailDelay = Math.max(other.trailDelay, 0.24);
+          other.hitFlash = 0.14;
+          const op = gridToWorld(other.row + 0.48, other.colF);
+          this.spawnLightningArc(ep.x, ep.y - 34, op.x, op.y - 34, 1.15);
+        }
+      }
+    } else if ((element === 'wasabi' && hasFire) || (element === 'fire' && hasVolt)) {
+      // 4) 💥 QUÁ TẢI! (Lửa ↔ Lôi Quất — 1.65× ST + nổ sấm lửa diện rộng 1.85 ô + hất văng mạnh!)
+      triggeredReaction = true;
+      enemy.burnTimer = 0;
+      enemy.voltTimer = 0;
+      dmg = Math.round(dmg * 1.65);
+      const blastDmg = Math.max(55, Math.round(dmg * 1.05));
+      sound.playReaction('overload');
+      this.gainSpirit(16);
+      this.screenShake = Math.max(this.screenShake, 11.5);
+      this.spawnHitStar(ep.x, ep.y - 32, 0xffe066, 46);
+      this.spawnRing(ep.x, ep.y - 30, 0xff5a2b, 22, 5.2, 0.38);
+      this.spawnRing(ep.x, ep.y - 30, 0xffe45e, 16, 4.6, 0.3);
+      this.spawnImpactSparks(ep.x, ep.y - 32, 0xffb732, 10, 380);
+      this.spawnFloatingText(ep.x, ep.y - 106, '💥 QUÁ TẢI!', 0xff6e40);
+      for (const other of this.enemies) {
+        if (other !== enemy && other.hp > 0 && Math.abs(other.row - enemy.row) <= 1 && Math.abs(other.colF - enemy.colF) <= 1.85) {
+          other.hp -= blastDmg;
+          other.trailDelay = Math.max(other.trailDelay, 0.26);
+          other.hitFlash = 0.15;
+          other.hitSquash = Math.max(other.hitSquash, 0.78);
+          other.knockbackVel = Math.max(other.knockbackVel, 3.2 * (1 - ENEMIES[other.type].knockbackResist));
+          if (other.hasWard && other.wardBrokenTimer <= 0) {
+            other.wardBrokenTimer = 6.5;
+            other.shredTimer = Math.max(other.shredTimer, 6.5);
+          }
+        }
+      }
+    } else if ((element === 'fire' && hasBlossom) || (element === 'blossom' && hasFire)) {
+      // 5) 🌺 HỎA HOA! (Lửa ↔ Phấn Hoa — 1.6× ST + nổ lửa hồng + Thiêu Đốt DoT mạnh 38 ST/s!)
       triggeredReaction = true;
       enemy.blossomTimer = 0;
+      enemy.burnTimer = Math.max(enemy.burnTimer, 4.2);
+      enemy.burnDps = Math.max(enemy.burnDps, 38);
+      dmg = Math.round(dmg * 1.6);
+      const aoeDmg = Math.max(45, Math.round(dmg * 0.65));
+      sound.playReaction('bloom_burn');
+      this.gainSpirit(14);
+      this.screenShake = Math.max(this.screenShake, 8.5);
+      this.spawnHitStar(ep.x, ep.y - 32, 0xff80ab, 42);
+      this.spawnRing(ep.x, ep.y - 30, 0xff5252, 18, 4.6, 0.34);
+      this.spawnRing(ep.x, ep.y - 30, 0xff94ca, 22, 4.8, 0.4);
+      this.spawnImpactSparks(ep.x, ep.y - 32, 0xff8a65, 9, 320);
+      this.spawnFloatingText(ep.x, ep.y - 106, '🌺 HỎA HOA!', 0xff6e99);
+      for (const other of this.enemies) {
+        if (other !== enemy && other.hp > 0 && Math.abs(other.row - enemy.row) <= 1 && Math.abs(other.colF - enemy.colF) <= 1.65) {
+          other.hp -= aoeDmg;
+          other.burnTimer = Math.max(other.burnTimer, 3.5);
+          other.burnDps = Math.max(other.burnDps, 32);
+          other.trailDelay = Math.max(other.trailDelay, 0.22);
+          other.hitFlash = 0.14;
+          if (other.hasWard && other.wardBrokenTimer <= 0) {
+            other.wardBrokenTimer = 6.5;
+            other.shredTimer = Math.max(other.shredTimer, 6.5);
+          }
+        }
+      }
+    } else if ((element === 'pea' || element === 'pierce' || element === 'wasabi') && hasBlossom) {
+      // 6) 🌸 BÃO PHẤN HOA! (Phấn Hoa + Trà Xanh/Phong/Lôi — 1.4× ST + nổ xoáy 75% ST + đẩy lùi + lây ấn Phấn Hoa!)
+      triggeredReaction = true;
+      enemy.blossomTimer = 0;
+      dmg = Math.round(dmg * 1.4);
+      const aoeDmg = Math.max(46, Math.round(dmg * 0.75));
       sound.playReaction('vortex');
       this.gainSpirit(14);
       this.screenShake = Math.max(this.screenShake, 7.5);
@@ -3084,16 +3298,51 @@ export class GameEngine {
       this.spawnRing(ep.x, ep.y - 30, 0xffe4f2, 16, 4.5, 0.28);
       this.spawnRing(ep.x, ep.y - 30, 0xff70b8, 22, 4.4, 0.38);
       this.spawnImpactSparks(ep.x, ep.y - 32, 0xff9ed2, 8, 300);
-      this.spawnFloatingText(ep.x, ep.y - 102, '🌸 BÃO PHẤN HOA!', 0xff85c0);
+      this.spawnFloatingText(ep.x, ep.y - 106, '🌸 BÃO PHẤN HOA!', 0xff85c0);
+      let spreadCount = 0;
       for (const other of this.enemies) {
-        if (Math.abs(other.row - enemy.row) <= 1 && Math.abs(other.colF - enemy.colF) <= 1.65) {
-          other.hp -= 55;
-          other.trailDelay = Math.max(other.trailDelay, 0.2);
+        if (other !== enemy && other.hp > 0 && Math.abs(other.row - enemy.row) <= 1 && Math.abs(other.colF - enemy.colF) <= 1.7) {
+          other.hp -= aoeDmg;
+          other.trailDelay = Math.max(other.trailDelay, 0.22);
           other.hitFlash = 0.13;
           other.hitSquash = Math.max(other.hitSquash, 0.7);
           other.knockbackVel = Math.max(other.knockbackVel, 2.6 * (1 - ENEMIES[other.type].knockbackResist));
+          if (spreadCount < 1 && other.blossomTimer <= 0) {
+            other.blossomTimer = 4.6;
+            spreadCount++;
+          }
+          if (other.hasWard && other.wardBrokenTimer <= 0) {
+            other.wardBrokenTimer = 6.5;
+            other.shredTimer = Math.max(other.shredTimer, 6.5);
+          }
         }
       }
+    }
+
+    // ===== ELEMENTAL WARD (🛡 Giáp Kháng Thường) vs WARD BREAK (💔 VỠ GIÁP!) =====
+    let isResisted = false;
+    const wardActive = enemy.hasWard && enemy.wardBrokenTimer <= 0;
+    if (wardActive) {
+      if (triggeredReaction) {
+        // Any Elemental Reaction SHATTERS the Elemental Ward for 6.8s!
+        enemy.wardBrokenTimer = 6.8;
+        enemy.shredTimer = Math.max(enemy.shredTimer, 6.8);
+        dmg = Math.round(dmg * 1.45);
+        sound.playReaction('ward_break');
+        this.screenShake = Math.max(this.screenShake, 10.5);
+        this.spawnRing(ep.x, ep.y - 36, 0xc77dff, 20, 5.2, 0.38);
+        this.spawnRing(ep.x, ep.y - 36, 0xffe45e, 14, 4.4, 0.3);
+        this.spawnImpactSparks(ep.x, ep.y - 36, 0xd8a8ff, 8, 350);
+        this.spawnFloatingText(ep.x, ep.y - 126, '💔 VỠ GIÁP!', 0xffd54f, 0.94);
+      } else {
+        // Plain non-reaction attacks are heavily resisted (42% dmg!) — encouraging real combos!
+        dmg = Math.max(4, Math.round(dmg * 0.42));
+        isResisted = true;
+        this.spawnRing(ep.x - 6, ep.y - 34, 0xb388ff, 10, 1.8, 0.14);
+      }
+    } else if (enemy.shredTimer > 0 || enemy.wardBrokenTimer > 0) {
+      // Armor-shredded / Ward-broken enemies melt 35% faster from ALL sources!
+      dmg = Math.round(dmg * 1.35);
     }
 
     enemy.hp -= dmg;
@@ -3101,30 +3350,36 @@ export class GameEngine {
     enemy.trailDelay = Math.max(enemy.trailDelay, isCrit || triggeredReaction ? 0.32 : 0.16);
     if (isHeavy) {
       enemy.hpShake = Math.max(enemy.hpShake, isCrit || triggeredReaction ? 0.26 : 0.15);
-      enemy.hpTrailCrit = Math.max(enemy.hpTrailCrit, isCrit ? 0.44 : 0.24);
+      enemy.hpTrailCrit = Math.max(enemy.hpTrailCrit, isCrit || triggeredReaction ? 0.44 : 0.24);
     }
 
     // Crisp per-hit damage number popping cleanly ABOVE enemy HP bar
     const numY = ep.y - (def.isBoss ? 146 : 102) - (isCrit ? 10 : 0);
-    this.spawnDamageNumber(ep.x, numY, dmg, element, isCrit, triggeredReaction);
+    this.spawnDamageNumber(ep.x, numY, dmg, element, isCrit, triggeredReaction, isResisted);
 
-    enemy.hitFlash = isCrit || triggeredReaction ? 0.16 : 0.11;
-    const impactWeight = triggeredReaction || element === 'fire' ? 1.0 : isCrit || element === 'blossom' || element === 'pierce' ? 0.85 : 0.56;
+    enemy.hitFlash = isCrit || triggeredReaction ? 0.16 : isResisted ? 0.06 : 0.11;
+    const impactWeight = triggeredReaction || element === 'fire' ? 1.0 : isCrit || element === 'blossom' || element === 'pierce' ? 0.85 : isResisted ? 0.3 : 0.56;
     enemy.hitSquash = Math.max(enemy.hitSquash, impactWeight * (1 - def.knockbackResist * 0.35));
-    const effectiveImpulse = knockbackImpulse * (1 - def.knockbackResist);
+    const effectiveImpulse = knockbackImpulse * (1 - def.knockbackResist) * (isResisted ? 0.55 : 1);
     enemy.knockbackVel = Math.max(enemy.knockbackVel, effectiveImpulse * 5.8);
-    enemy.hitTilt = (isCrit ? 0.3 : 0.23) * (1 - def.knockbackResist * 0.42);
+    enemy.hitTilt = (isCrit ? 0.3 : isResisted ? 0.12 : 0.23) * (1 - def.knockbackResist * 0.42);
     if (!def.isFlying && effectiveImpulse > 0.08) {
       this.spawnDustPuff(ep.x - 10, ep.y + 6, isCrit || triggeredReaction ? 3 : 2);
     }
 
-    if (element === 'ice') {
-      enemy.slowTimer = Math.max(enemy.slowTimer, PLANTS.ice.slowDuration ?? 3.6);
-      enemy.slowFactor = PLANTS.ice.slowFactor ?? 0.45;
-    } else if (element === 'blossom') {
-      enemy.blossomTimer = Math.max(enemy.blossomTimer, 5.0);
-    } else if (element === 'fire') {
-      enemy.burnTimer = Math.max(enemy.burnTimer, 2.4);
+    // Apply Elemental Auras when not consumed by a reaction
+    if (!triggeredReaction) {
+      if (element === 'ice') {
+        enemy.slowTimer = Math.max(enemy.slowTimer, PLANTS.ice.slowDuration ?? 4.2);
+        enemy.slowFactor = PLANTS.ice.slowFactor ?? 0.45;
+      } else if (element === 'blossom') {
+        enemy.blossomTimer = Math.max(enemy.blossomTimer, 5.2);
+      } else if (element === 'fire') {
+        enemy.burnTimer = Math.max(enemy.burnTimer, 3.2);
+        enemy.burnDps = Math.max(enemy.burnDps, 24);
+      } else if (element === 'wasabi') {
+        enemy.voltTimer = Math.max(enemy.voltTimer, 4.2);
+      }
     }
   }
 
@@ -3365,7 +3620,7 @@ export class GameEngine {
     this.floatingTexts.push({ x, y, vy: -58, life: 0.72, maxLife: 0.72, baseScale: scale, sprite: sp });
   }
 
-  /** Pooled zero-allocation GPU BitmapText damage popup (crisp small normal vs punchy golden Crit!) */
+  /** Pooled zero-allocation GPU BitmapText damage popup (crisp small normal vs punchy golden Crit vs muted Ward-resisted!) */
   private spawnDamageNumber(
     x: number,
     y: number,
@@ -3373,6 +3628,7 @@ export class GameEngine {
     element: ElementKind,
     isCrit: boolean,
     isReaction = false,
+    isResisted = false,
   ): void {
     const rounded = Math.max(1, Math.round(dmg));
     const maxDmgTexts = this.isMobile ? 16 : 30;
@@ -3395,22 +3651,24 @@ export class GameEngine {
     }
 
     bm.text = isCrit ? `⚡${rounded}!` : `${rounded}`;
-    const tint = isCrit
-      ? 0xffffff // dmg_crit font is already baked golden-orange!
-      : element === 'ice'
-        ? 0x9cf4ff
-        : element === 'fire'
-          ? 0xffa65c
-          : element === 'blossom'
-            ? 0xffa6d8
-            : element === 'wasabi'
-              ? 0xe8ff7a
-              : element === 'pierce'
-                ? 0x94ffbe
-                : 0xffffff;
+    const tint = isResisted
+      ? 0xb6bfd4
+      : isCrit
+        ? 0xffffff // dmg_crit font is already baked golden-orange!
+        : element === 'ice'
+          ? 0x9cf4ff
+          : element === 'fire'
+            ? 0xffa65c
+            : element === 'blossom'
+              ? 0xffa6d8
+              : element === 'wasabi'
+                ? 0xe8ff7a
+                : element === 'pierce'
+                  ? 0x94ffbe
+                  : 0xffffff;
     bm.tint = tint;
-    bm.alpha = 1;
-    const baseScale = isCrit ? 1.08 : isReaction ? 1.04 : 0.84;
+    bm.alpha = isResisted ? 0.85 : 1;
+    const baseScale = isResisted ? 0.72 : isCrit ? 1.08 : isReaction ? 1.06 : 0.84;
     bm.scale.set(isCrit ? baseScale * 1.78 : baseScale * 1.26);
     const sx = x + (Math.random() - 0.5) * 18;
     const sy = y + (Math.random() - 0.5) * 8;
@@ -5142,10 +5400,25 @@ export class GameEngine {
       }
       if (e.freezeTimer > 0) e.freezeTimer -= dt;
       if (e.blossomTimer > 0) e.blossomTimer -= dt;
+      if (e.voltTimer > 0) e.voltTimer -= dt;
+      if (e.shredTimer > 0) e.shredTimer -= dt;
+      if (e.wardBrokenTimer > 0) e.wardBrokenTimer -= dt;
       if (e.hasteTimer > 0) e.hasteTimer -= dt;
       if (e.burnTimer > 0) {
         e.burnTimer -= dt;
         e.burnFxTimer -= dt;
+        e.burnTickTimer -= dt;
+        if (e.burnTickTimer <= 0) {
+          e.burnTickTimer = 0.5;
+          const wardActive = e.hasWard && e.wardBrokenTimer <= 0;
+          const shredActive = e.shredTimer > 0 || e.wardBrokenTimer > 0;
+          const rawTick = Math.max(8, (e.burnDps || 24) * 0.5);
+          const tickDmg = Math.max(4, Math.round(rawTick * (wardActive ? 0.5 : shredActive ? 1.35 : 1)));
+          e.hp -= tickDmg;
+          e.trailDelay = Math.max(e.trailDelay, 0.14);
+          const bPos = gridToWorld(e.row + 0.48, e.colF);
+          this.spawnDamageNumber(bPos.x + 10, bPos.y - (def.isBoss ? 132 : 94), tickDmg, 'fire', false, false, wardActive);
+        }
         if (e.burnFxTimer <= 0 && this.particles.length < pCap) {
           e.burnFxTimer = 0.22;
           const bPos = gridToWorld(e.row + 0.52, e.colF);
@@ -5166,6 +5439,8 @@ export class GameEngine {
             sprite: emb,
           });
         }
+      } else {
+        e.burnDps = 0;
       }
 
       if (def.isBoss && e.freezeTimer <= 0 && e.colF < COLS - 0.5) {
@@ -5257,6 +5532,9 @@ export class GameEngine {
         e.flashSprite.visible = false;
       }
 
+      const wardActive = e.hasWard && e.wardBrokenTimer <= 0;
+      const shredActive = e.shredTimer > 0 || e.wardBrokenTimer > 0;
+
       e.sprite.tint =
         e.freezeTimer > 0
           ? 0x54d8ff
@@ -5264,13 +5542,17 @@ export class GameEngine {
             ? 0x8ae8ff
             : e.burnTimer > 0
               ? 0xffb380
-              : e.blossomTimer > 0
-                ? 0xffb3dc
-                : e.hasteTimer > 0
-                  ? 0xc8f4ff
-                  : 0xffffff;
+              : e.voltTimer > 0
+                ? 0xf5ff94
+                : e.blossomTimer > 0
+                  ? 0xffb3dc
+                  : e.hasteTimer > 0
+                    ? 0xc8f4ff
+                    : wardActive
+                      ? 0xe9dcff
+                      : 0xffffff;
 
-      // Delayed White-Drain HP Bar + Crit Shake (fighting-game impact feel at 0 Graphics rebuild cost!)
+      // Delayed White-Drain HP Bar + Elemental Ward & Aura Badges (ZERO Graphics rebuild cost!)
       const clampedHp = Math.max(0, e.hp);
       if (e.trailHp < clampedHp) {
         e.trailHp = clampedHp;
@@ -5285,23 +5567,41 @@ export class GameEngine {
       if (e.hpShake > 0) e.hpShake = Math.max(0, e.hpShake - dt);
       if (e.hpTrailCrit > 0) e.hpTrailCrit = Math.max(0, e.hpTrailCrit - dt);
 
-      const showBar = clampedHp < e.maxHp || e.trailHp > clampedHp + 0.5 || e.type === 'boss';
+      const auraCode =
+        e.slowTimer > 0 ? 1 : e.burnTimer > 0 ? 2 : e.voltTimer > 0 ? 3 : e.blossomTimer > 0 ? 4 : 0;
+      const wardCode = wardActive ? 1 : shredActive ? 2 : 0;
+      const showBar =
+        clampedHp < e.maxHp || e.trailHp > clampedHp + 0.5 || e.type === 'boss' || wardCode > 0 || auraCode > 0;
       const barState =
-        Math.round(clampedHp) * 10000 +
-        Math.round(e.trailHp) +
-        (e.slowTimer > 0 ? 1 : 0) +
-        (e.hpTrailCrit > 0 ? 2 : 0);
+        Math.round(clampedHp) * 100000 +
+        Math.round(e.trailHp) * 10 +
+        auraCode +
+        wardCode * 16 +
+        (e.hpTrailCrit > 0 ? 64 : 0);
+
       if (barState !== e.lastDrawnHp || e.hpShake > 0) {
         e.lastDrawnHp = barState;
         e.hpBg.visible = showBar;
         e.hpTrail.visible = showBar && e.trailHp > clampedHp + 0.5;
         e.hpFill.visible = showBar;
+        e.wardIcon.visible = wardCode > 0;
+        if (wardCode === 1) {
+          e.wardIcon.texture = this.vfxTex.aura_ward;
+        } else if (wardCode === 2) {
+          e.wardIcon.texture = this.vfxTex.aura_shred;
+        }
+        e.auraIcon.visible = auraCode > 0;
+        if (auraCode === 1) e.auraIcon.texture = this.vfxTex.aura_ice;
+        else if (auraCode === 2) e.auraIcon.texture = this.vfxTex.aura_fire;
+        else if (auraCode === 3) e.auraIcon.texture = this.vfxTex.aura_volt;
+        else if (auraCode === 4) e.auraIcon.texture = this.vfxTex.aura_blossom;
+
         if (showBar) {
           const innerW = e.hpBarWidth - 3;
           const hpRatio = Math.max(0, clampedHp / e.maxHp);
           const trailRatio = Math.max(hpRatio, Math.min(1, e.trailHp / e.maxHp));
           e.hpFill.width = innerW * hpRatio;
-          e.hpFill.tint = e.slowTimer > 0 ? 0x52d6ff : 0xff4949;
+          e.hpFill.tint = wardActive ? 0xa584ff : shredActive ? 0xff7b2e : e.slowTimer > 0 ? 0x52d6ff : 0xff4949;
           e.hpTrail.width = innerW * trailRatio;
           e.hpTrail.tint = e.hpTrailCrit > 0 ? 0xfff1a6 : 0xffffff;
 
@@ -5311,6 +5611,8 @@ export class GameEngine {
           e.hpBg.position.set(ox, e.hpBarY + oy);
           e.hpTrail.position.set(-e.hpBarWidth * 0.5 + 1.5 + ox, e.hpBarY + oy);
           e.hpFill.position.set(-e.hpBarWidth * 0.5 + 1.5 + ox, e.hpBarY + oy);
+          e.wardIcon.position.set(-e.hpBarWidth * 0.5 - 11 + ox, e.hpBarY + oy);
+          e.auraIcon.position.set(e.hpBarWidth * 0.5 + 11 + ox, e.hpBarY + oy);
         }
       }
 

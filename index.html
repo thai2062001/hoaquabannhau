@@ -46,6 +46,7 @@
                 </div>
               </div>
               <div class="hud-actions">
+                <button id="combo-btn" class="icon-btn combo-btn" type="button" title="Bảng Phản Ứng Nguyên Tố (phím C)">🧪</button>
                 <button id="speed-btn" class="icon-btn" type="button" title="Tốc độ x1 / x2">1x</button>
                 <button id="bgm-btn" class="icon-btn active" type="button" title="Bật/Tắt nhạc nền">🎵</button>
                 <button id="mute-btn" class="icon-btn" type="button" title="Bật/Tắt toàn bộ âm thanh">🔊</button>
@@ -145,6 +146,53 @@
               <button id="resume-btn" class="primary-btn" type="button">Tiếp Tục</button>
               <button id="restart-pause-btn" class="secondary-btn" type="button">Chơi Lại</button>
               <button id="menu-pause-btn" class="secondary-btn" type="button">Chọn Vòng</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Elemental Reaction Cheat Sheet Modal -->
+        <section id="combo-overlay" class="overlay hidden" role="dialog" aria-modal="true">
+          <div class="modal-card combo-modal">
+            <div class="title-eyebrow">🧪 Phản Ứng Nguyên Tố 2.0</div>
+            <h2>Bảng Combo & Phá Giáp</h2>
+            <p class="combo-ward-note">
+              Quái có <strong>🛡 Giáp Kháng Thường</strong> (thanh máu tím ở V4–V8) giảm đòn thường còn <strong>42% ST</strong>!
+              Kích <strong>bất kỳ Combo nào</strong> dưới đây để <strong>💔 VỠ GIÁP</strong> (+35% mọi ST trong 6.8s):
+            </p>
+            <div class="combo-grid">
+              <div class="combo-item">
+                <div class="combo-formula">❄️ Băng ↔ 🔥 Lửa</div>
+                <div class="combo-name">🔥 TAN CHẢY</div>
+                <div class="combo-desc">Nhân <strong>2.15× ST</strong> trực tiếp + nổ hơi nóng!</div>
+              </div>
+              <div class="combo-item">
+                <div class="combo-formula">❄️ Băng + 🎋 Phong</div>
+                <div class="combo-name">❄️ VỠ BĂNG</div>
+                <div class="combo-desc"><strong>1.55× ST</strong> + Đóng băng 1.7s + nổ mảnh băng 65% ST!</div>
+              </div>
+              <div class="combo-item">
+                <div class="combo-formula">❄️ Băng ↔ ⚡ Lôi</div>
+                <div class="combo-name">⚡ SIÊU DẪN</div>
+                <div class="combo-desc">Giật sét lan 3 địch + <strong>Phá Giáp +35% ST</strong> 5.5s!</div>
+              </div>
+              <div class="combo-item">
+                <div class="combo-formula">🔥 Lửa ↔ ⚡ Lôi</div>
+                <div class="combo-name">💥 QUÁ TẢI</div>
+                <div class="combo-desc"><strong>1.65× ST</strong> + Nổ sấm lửa 1.85 ô hất tung cả bầy!</div>
+              </div>
+              <div class="combo-item">
+                <div class="combo-formula">🌸 Hoa + 🍃/🎋/⚡</div>
+                <div class="combo-name">🌸 BÃO PHẤN HOA</div>
+                <div class="combo-desc">Nổ xoáy 75% ST + đẩy lùi + <strong>lây ấn 🌸</strong> sang địch kế bên!</div>
+              </div>
+              <div class="combo-item">
+                <div class="combo-formula">🔥 Lửa ↔ 🌸 Hoa</div>
+                <div class="combo-name">🌺 HỎA HOA</div>
+                <div class="combo-desc"><strong>1.6× ST</strong> + Nổ lửa hồng & Thiêu Đốt DoT 38 ST/s!</div>
+              </div>
+            </div>
+            <div class="modal-actions">
+              <button id="combo-close-btn" class="primary-btn" type="button">Đã Hiểu • Chiến Tiếp!</button>
             </div>
           </div>
         </section>

@@ -71,6 +71,9 @@ export interface LevelDef {
   featuredEnemy: EnemyId;
   unlockReward?: PlantId;
   startingSun: number;
+  elementalTrial?: boolean;
+  elementalHint?: string;
+  wardChance?: number;
   waves: WaveSpawn[];
 }
 
@@ -83,6 +86,7 @@ export interface PlantDef {
   cooldown: number; // seconds
   hp: number;
   sprite: string;
+  elementBadge?: string;
   fireRate?: number; // seconds
   damage?: number;
   projectileSpeed?: number; // cols/sec
