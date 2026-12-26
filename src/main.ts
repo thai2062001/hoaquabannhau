@@ -214,6 +214,7 @@ function renderLevelPreview(snap: HudSnapshot): void {
   levelPreview.innerHTML = `
     <span class="level-preview-pill"><strong>${lvl.title}</strong> (${lvl.waves.length} đợt)</span>
     <span class="level-preview-pill"><img src="${enemy.sprite}" alt="${enemy.name}" /> ${enemy.name}</span>
+    <span class="level-preview-pill level-preview-counter">⚔️ ${enemy.traitName}: ${enemy.counterHint}</span>
     ${
       reward
         ? `<span class="level-preview-pill">🎁 <img src="${reward.sprite}" alt="${reward.name}" /> Mở ${reward.name}</span>`
@@ -551,6 +552,44 @@ async function bootstrap(): Promise<void> {
   shovelBtn.addEventListener('click', () => engine.toggleShovel());
   boonRerollBtn.addEventListener('click', () => engine.rerollBoons());
   skipPrepBtn.addEventListener('click', () => engine.skipPrepPhase());
+  const tabComboBtn = document.getElementById('tab-combo-btn')!;
+  const tabYokaiBtn = document.getElementById('tab-yokai-btn')!;
+  const comboPanel = document.getElementById('combo-panel')!;
+  const yokaiPanel = document.getElementById('yokai-panel')!;
+  const yokaiBestiaryGrid = document.getElementById('yokai-bestiary-grid')!;
+
+  const yokaiOrder = ['slime', 'kappa', 'beetle', 'kitsune', 'ghost', 'tanuki', 'boss'] as const;
+  yokaiBestiaryGrid.innerHTML = yokaiOrder
+    .map((id) => {
+      const e = ENEMIES[id];
+      return `
+        <div class="yokai-card">
+          <img src="${e.sprite}" alt="${e.name}" />
+          <div class="yokai-card-body">
+            <div class="yokai-card-head">
+              <div class="yokai-card-name">${e.name}</div>
+            </div>
+            <div class="yokai-card-trait">${e.traitName}</div>
+            <div class="yokai-card-desc">${e.traitDesc}</div>
+            <div class="yokai-card-counter">⚔️ ${e.counterHint}</div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  const switchGuideTab = (tab: 'combo' | 'yokai') => {
+    const isCombo = tab === 'combo';
+    tabComboBtn.classList.toggle('active', isCombo);
+    tabComboBtn.setAttribute('aria-selected', String(isCombo));
+    tabYokaiBtn.classList.toggle('active', !isCombo);
+    tabYokaiBtn.setAttribute('aria-selected', String(!isCombo));
+    comboPanel.classList.toggle('hidden', !isCombo);
+    yokaiPanel.classList.toggle('hidden', isCombo);
+  };
+  tabComboBtn.addEventListener('click', () => switchGuideTab('combo'));
+  tabYokaiBtn.addEventListener('click', () => switchGuideTab('yokai'));
+
   const toggleComboModal = (open?: boolean) => {
     const next = open ?? !comboModalOpen;
     comboModalOpen = next;

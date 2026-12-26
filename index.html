@@ -150,56 +150,73 @@
           </div>
         </section>
 
-        <!-- Elemental Reaction Cheat Sheet Modal -->
+        <!-- Elemental Reaction & Yokai Counterplay Guide Modal -->
         <section id="combo-overlay" class="overlay hidden" role="dialog" aria-modal="true">
           <div class="modal-card combo-modal">
-            <div class="title-eyebrow">🧪 Phản Ứng Nguyên Tố 2.0</div>
-            <h2>Bảng Combo & Phá Giáp</h2>
-            <p class="combo-ward-note">
-              Quái có <strong>🛡 Giáp Kháng Thường</strong> (thanh máu tím ở V4–V8) giảm đòn thường còn <strong>42% ST</strong>!
-              Kích <strong>bất kỳ Combo nào</strong> dưới đây để <strong>💔 VỠ GIÁP</strong> (+35% mọi ST trong 6.8s):
-            </p>
-            <div class="combo-grid">
-              <div class="combo-item">
-                <div class="combo-formula">❄️ Băng ↔ 🔥 Lửa</div>
-                <div class="combo-name">🔥 TAN CHẢY</div>
-                <div class="combo-desc">Nhân <strong>2.15× ST</strong> trực tiếp + nổ hơi nóng!</div>
+            <div class="modal-tabs" role="tablist" aria-label="Bảng Hướng Dẫn Chiến Thuật">
+              <button id="tab-combo-btn" class="modal-tab-btn active" type="button" role="tab" aria-selected="true">
+                🧪 Combo & Ô Linh Khí
+              </button>
+              <button id="tab-yokai-btn" class="modal-tab-btn" type="button" role="tab" aria-selected="false">
+                👹 Yokai & Khắc Chế
+              </button>
+            </div>
+
+            <div id="combo-panel">
+              <p class="combo-ward-note">
+                Quái có <strong>🛡 Giáp Kháng Thường</strong> (thanh máu tím ở V4–V8) giảm đòn thường còn <strong>42% ST</strong>!
+                Kích <strong>bất kỳ Combo nào</strong> dưới đây để <strong>💔 VỠ GIÁP</strong> (+35% mọi ST trong 6.8s):
+              </p>
+              <div class="combo-grid">
+                <div class="combo-item">
+                  <div class="combo-formula">❄️ Băng ↔ 🔥 Lửa</div>
+                  <div class="combo-name">🔥 TAN CHẢY</div>
+                  <div class="combo-desc">Nhân <strong>2.15× ST</strong> trực tiếp + nổ hơi nóng!</div>
+                </div>
+                <div class="combo-item">
+                  <div class="combo-formula">❄️ Băng + 🎋 Phong</div>
+                  <div class="combo-name">❄️ VỠ BĂNG</div>
+                  <div class="combo-desc"><strong>1.55× ST</strong> + Đóng băng 1.7s + nổ mảnh băng 65% ST!</div>
+                </div>
+                <div class="combo-item">
+                  <div class="combo-formula">❄️ Băng ↔ ⚡ Lôi</div>
+                  <div class="combo-name">⚡ SIÊU DẪN</div>
+                  <div class="combo-desc">Giật sét lan 3 địch + <strong>Phá Giáp +35% ST</strong> 5.5s!</div>
+                </div>
+                <div class="combo-item">
+                  <div class="combo-formula">🔥 Lửa ↔ ⚡ Lôi</div>
+                  <div class="combo-name">💥 QUÁ TẢI</div>
+                  <div class="combo-desc"><strong>1.65× ST</strong> + Nổ sấm lửa 1.85 ô hất tung cả bầy!</div>
+                </div>
+                <div class="combo-item">
+                  <div class="combo-formula">🌸 Hoa + 🍃/🎋/⚡</div>
+                  <div class="combo-name">🌸 BÃO PHẤN HOA</div>
+                  <div class="combo-desc">Nổ xoáy 75% ST + đẩy lùi + <strong>lây ấn 🌸</strong> sang địch kế bên!</div>
+                </div>
+                <div class="combo-item">
+                  <div class="combo-formula">🔥 Lửa ↔ 🌸 Hoa</div>
+                  <div class="combo-name">🌺 HỎA HOA</div>
+                  <div class="combo-desc"><strong>1.6× ST</strong> + Nổ lửa hồng & Thiêu Đốt DoT 38 ST/s!</div>
+                </div>
               </div>
-              <div class="combo-item">
-                <div class="combo-formula">❄️ Băng + 🎋 Phong</div>
-                <div class="combo-name">❄️ VỠ BĂNG</div>
-                <div class="combo-desc"><strong>1.55× ST</strong> + Đóng băng 1.7s + nổ mảnh băng 65% ST!</div>
-              </div>
-              <div class="combo-item">
-                <div class="combo-formula">❄️ Băng ↔ ⚡ Lôi</div>
-                <div class="combo-name">⚡ SIÊU DẪN</div>
-                <div class="combo-desc">Giật sét lan 3 địch + <strong>Phá Giáp +35% ST</strong> 5.5s!</div>
-              </div>
-              <div class="combo-item">
-                <div class="combo-formula">🔥 Lửa ↔ ⚡ Lôi</div>
-                <div class="combo-name">💥 QUÁ TẢI</div>
-                <div class="combo-desc"><strong>1.65× ST</strong> + Nổ sấm lửa 1.85 ô hất tung cả bầy!</div>
-              </div>
-              <div class="combo-item">
-                <div class="combo-formula">🌸 Hoa + 🍃/🎋/⚡</div>
-                <div class="combo-name">🌸 BÃO PHẤN HOA</div>
-                <div class="combo-desc">Nổ xoáy 75% ST + đẩy lùi + <strong>lây ấn 🌸</strong> sang địch kế bên!</div>
-              </div>
-              <div class="combo-item">
-                <div class="combo-formula">🔥 Lửa ↔ 🌸 Hoa</div>
-                <div class="combo-name">🌺 HỎA HOA</div>
-                <div class="combo-desc"><strong>1.6× ST</strong> + Nổ lửa hồng & Thiêu Đốt DoT 38 ST/s!</div>
+              <div class="leyline-legend" aria-label="Ô Linh Khí Ngẫu Nhiên">
+                <div class="leyline-legend-title">🌀 4 Ô Linh Khí Ngẫu Nhiên Trên Sân:</div>
+                <div class="leyline-chips">
+                  <span class="leyline-chip ley-flame">🔥 Hỏa Mạch: Đòn bắn có 🔥Lửa (+20% ST)</span>
+                  <span class="leyline-chip ley-spirit">🌀 Tụ Linh: Chiêu sạc ×1.75 • Tạo ☀ +25%</span>
+                  <span class="leyline-chip ley-echo">⭐ Song Ảnh: 35% bắn/chém/tạo ☀ ×2</span>
+                  <span class="leyline-chip ley-frost">❄️ Sương Hàn: Địch đi qua bị ❄️Băng -40%</span>
+                </div>
               </div>
             </div>
-            <div class="leyline-legend" aria-label="Ô Linh Khí Ngẫu Nhiên">
-              <div class="leyline-legend-title">🌀 4 Ô Linh Khí Ngẫu Nhiên Trên Sân:</div>
-              <div class="leyline-chips">
-                <span class="leyline-chip ley-flame">🔥 Hỏa Mạch: Đòn bắn có 🔥Lửa (+20% ST)</span>
-                <span class="leyline-chip ley-spirit">🌀 Tụ Linh: Chiêu sạc ×1.75 • Tạo ☀ +25%</span>
-                <span class="leyline-chip ley-echo">⭐ Song Ảnh: 35% bắn/chém/tạo ☀ ×2</span>
-                <span class="leyline-chip ley-frost">❄️ Sương Hàn: Địch đi qua bị ❄️Băng -40%</span>
-              </div>
+
+            <div id="yokai-panel" class="hidden">
+              <p class="combo-ward-note yokai-intro-note">
+                Mỗi Yokai có <strong>kỹ năng độc chiêu riêng</strong> — chọn đúng <strong>Tinh Linh khắc chế</strong> hoặc bấm <strong>⇄ Đổi</strong> để né đòn!
+              </p>
+              <div id="yokai-bestiary-grid" class="yokai-grid"></div>
             </div>
+
             <div class="modal-actions">
               <button id="combo-close-btn" class="primary-btn" type="button">Đã Hiểu • Chiến Tiếp!</button>
             </div>

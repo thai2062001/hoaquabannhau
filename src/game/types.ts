@@ -124,6 +124,14 @@ export interface EnemyDef {
   isArmored?: boolean;
   isSupport?: boolean;
   isBoss?: boolean;
+  frontShieldHp?: number;
+  canVault?: boolean;
+  canPhase?: boolean;
+  canBlink?: boolean;
+  canBombard?: boolean;
+  traitName: string;
+  traitDesc: string;
+  counterHint: string;
 }
 
 export type LeylineKind = 'flame' | 'spirit' | 'echo' | 'frost';

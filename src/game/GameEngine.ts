@@ -181,15 +181,48 @@ interface EnemyEntity {
   slamTimer: number; // Boss ground slam cooldown
   supportTimer: number; // Support Yokai (Kitsune Mage) aura pulse cooldown
   hasteTimer: number; // Temporary speed boost from Kitsune foxfire
+  isMother?: boolean; // Slime Mẫu (V3+): splits into 2 fast Mini Slimes unless killed with Fire/Freeze/Explosive!
+  isMini?: boolean; // Fast Mini Slime Oni
+  frontShieldHp: number; // Bọ Giáp Samurai front iron shield (deflects 55% straight shots!)
+  hasVaulted: boolean; // Kappa Ninja pole-vault leap over first non-Wall plant
+  vaultTimer: number; // >0 while leaping over a plant
+  vaultStartCol: number;
+  vaultEndCol: number;
+  groundedTimer: number; // Ma Lồng Đèn: >0 when revealed/grounded by Ice/Volt/Blossom/Fire!
+  hasBlinked: boolean; // Hồ Ly Ảo Ảnh: blinks to adjacent lane once at <55% HP unless chilled/frozen
+  blinkLockAnnounced: boolean;
+  bombTimer: number; // Tanuki Trống Taiko: bombard cooldown
+  bombWindup: number; // Tanuki Trống Taiko: >0 while beating drum before throwing bomb
+  bossPhase: number; // Boss Bí Ngô Oni: 0 -> 1 at 65% HP, 1 -> 2 at 30% HP
   container: Container;
   sprite: Sprite;
   flashSprite: Sprite;
   shadow: Sprite;
+  motherRing: Sprite;
+  frontShieldSprite: Sprite;
   hpBg: Sprite;
   hpTrail: Sprite;
   hpFill: Sprite;
   wardIcon: Sprite;
   auraIcon: Sprite;
+}
+
+interface EnemyProjectileEntity {
+  kind: 'taiko' | 'pumpkin';
+  startX: number;
+  startY: number;
+  targetRow: number;
+  targetCol: number;
+  targetX: number;
+  targetY: number;
+  damage: number;
+  stunDuration: number;
+  progress: number;
+  duration: number;
+  arcHeight: number;
+  trailTimer: number;
+  sprite: Sprite;
+  targetRing: Sprite;
 }
 
 interface ProjectileEntity {
@@ -437,6 +470,7 @@ export class GameEngine {
   private enemies: EnemyEntity[] = [];
   private enemiesByRow: EnemyEntity[][] = Array.from({ length: ROWS }, () => []);
   private projectiles: ProjectileEntity[] = [];
+  private enemyProjectiles: EnemyProjectileEntity[] = [];
   private ricochetBolts: RicochetBolt[] = [];
   private sakuraMeteors: SakuraMeteor[] = [];
   private spiritOrbs: SpiritOrb[] = [];
@@ -1272,6 +1306,71 @@ export class GameEngine {
       }
       g.circle(0, 0, 7);
       g.fill({ color: 0xffffff, alpha: 0.98 });
+    });
+
+    // Yokai Counterplay Visual Telegraphs & Siege Projectiles (GPU-baked ONCE!)
+    bake('enemy_shield', (g) => {
+      // Ornate Samurai Iron-Gold Tower Shield held on the front-left of Bọ Giáp Samurai
+      g.moveTo(-12, -24).lineTo(10, -20).lineTo(12, 16).lineTo(-4, 26).lineTo(-14, 14).closePath();
+      g.fill({ color: 0x3b4454, alpha: 0.96 });
+      g.stroke({ color: 0xffd54f, width: 3.2, alpha: 0.98 });
+      g.moveTo(-8, -16).lineTo(5, -13).lineTo(6, 11).lineTo(-3, 18).lineTo(-9, 10).closePath();
+      g.fill({ color: 0x627086, alpha: 0.85 });
+      // Metallic sheen + gold samurai crest dot
+      g.circle(-1, -1, 5.5);
+      g.fill({ color: 0xffe46b, alpha: 0.96 });
+      g.circle(-1, -1, 2.6);
+      g.fill({ color: 0xd93829, alpha: 0.95 });
+    });
+
+    bake('slime_mother_ring', (g) => {
+      g.ellipse(0, 0, 42, 17);
+      g.fill({ color: 0x9b4dff, alpha: 0.22 });
+      g.stroke({ color: 0xd799ff, width: 3.4, alpha: 0.92 });
+      g.ellipse(0, 0, 30, 12);
+      g.stroke({ color: 0xffb3ec, width: 2, alpha: 0.85 });
+    });
+
+    bake('taiko_bomb', (g) => {
+      g.circle(0, 0, 20);
+      g.fill({ color: 0xff5a1f, alpha: 0.36 });
+      g.circle(0, 0, 14.5);
+      g.fill({ color: 0xb81d24 });
+      g.stroke({ color: 0xffd54f, width: 2.8 });
+      g.circle(0, 0, 8);
+      g.fill({ color: 0xfff0c2 });
+      // Japanese tomoe/cross drum mark + bright fuse spark
+      g.moveTo(-5, 0).lineTo(5, 0);
+      g.moveTo(0, -5).lineTo(0, 5);
+      g.stroke({ color: 0x3d1c0c, width: 2.2, cap: 'round' });
+      g.circle(11, -12, 4.5);
+      g.fill({ color: 0xfff59d, alpha: 0.98 });
+    });
+
+    bake('pumpkin_orb', (g) => {
+      g.circle(0, 0, 25);
+      g.fill({ color: 0xff4518, alpha: 0.38 });
+      g.circle(0, 0, 17);
+      g.fill({ color: 0xff6d1c });
+      g.stroke({ color: 0xffe066, width: 3 });
+      g.circle(-4, -3, 3.2);
+      g.circle(5, -3, 3.2);
+      g.fill({ color: 0xfff9b8 });
+      g.moveTo(-7, 5).lineTo(0, 9).lineTo(7, 5);
+      g.stroke({ color: 0xfff9b8, width: 2.4, cap: 'round' });
+    });
+
+    bake('bomb_target', (g) => {
+      g.circle(0, 0, 44);
+      g.fill({ color: 0xff2b2b, alpha: 0.24 });
+      g.stroke({ color: 0xff4c4c, width: 4, alpha: 0.95 });
+      g.circle(0, 0, 26);
+      g.stroke({ color: 0xffe066, width: 2.4, alpha: 0.9 });
+      g.moveTo(-48, 0).lineTo(-22, 0);
+      g.moveTo(22, 0).lineTo(48, 0);
+      g.moveTo(0, -48).lineTo(0, -22);
+      g.moveTo(0, 22).lineTo(0, 48);
+      g.stroke({ color: 0xff6b52, width: 3.2, cap: 'round' });
     });
   }
 
@@ -2175,7 +2274,7 @@ export class GameEngine {
       }
       if (minDist <= slashRange) {
         hitCount++;
-        this.damageEnemy(e, slashDmg, 'fire', 0.78);
+        this.damageEnemy(e, slashDmg, 'fire', 0.78, true);
         this.spawnHitStar(ex, ey, km > 0 ? 0xffd54f : 0xff85c0, 40);
         if (hitCount <= 6) {
           this.spawnFloatingText(ex, ey - 45, `-${slashDmg} 🌸`, km > 0 ? 0xffd54f : 0xff70b8);
@@ -2230,6 +2329,10 @@ export class GameEngine {
     for (const lz of this.lavaZones) {
       this.releaseFxSprite(lz.sprite);
     }
+    for (const ep of this.enemyProjectiles) {
+      this.releaseFxSprite(ep.sprite);
+      this.releaseFxSprite(ep.targetRing);
+    }
     for (const pt of this.particles) {
       this.releaseFxSprite(pt.sprite);
     }
@@ -2251,6 +2354,7 @@ export class GameEngine {
     this.enemies = [];
     for (let r = 0; r < ROWS; r++) this.enemiesByRow[r].length = 0;
     this.projectiles = [];
+    this.enemyProjectiles = [];
     this.ricochetBolts = [];
     this.sakuraMeteors = [];
     this.spiritOrbs = [];
@@ -2853,12 +2957,24 @@ export class GameEngine {
     this.emitHud();
   }
 
-  private spawnEnemy(type: EnemyId, row?: number, hpMult = 1): void {
+  private spawnEnemy(
+    type: EnemyId,
+    row?: number,
+    hpMult = 1,
+    opts?: { colF?: number; isMini?: boolean; forceMother?: boolean },
+  ): void {
     const def = ENEMIES[type];
     const r = row ?? Math.floor(Math.random() * ROWS);
-    const colF = COLS + 0.55;
+    const colF = opts?.colF ?? COLS + 0.55;
     const pos = gridToWorld(r + 0.56, colF);
     const sc = rowScale(r);
+
+    const isMini = !!opts?.isMini;
+    const isMother =
+      !isMini &&
+      type === 'slime' &&
+      (opts?.forceMother || ((this.variant === 'endless' || this.levelId >= 3) && Math.random() < 0.34));
+    const sizeMult = isMother ? 1.18 : isMini ? 0.68 : 1;
 
     const container = new Container();
     container.position.set(pos.x, pos.y + 8);
@@ -2866,40 +2982,60 @@ export class GameEngine {
 
     const shadow = new Sprite(this.vfxTex.shadow_orb);
     shadow.anchor.set(0.5);
-    const swRatio = def.isFlying ? 0.74 : type === 'boss' ? 1.46 : 1.0;
-    shadow.scale.set(swRatio * sc, (def.isFlying ? 0.72 : 1.05) * sc);
+    const swRatio = (def.isFlying ? 0.74 : type === 'boss' ? 1.46 : 1.0) * sizeMult;
+    shadow.scale.set(swRatio * sc, (def.isFlying ? 0.72 : 1.05) * sc * sizeMult);
     shadow.alpha = def.isFlying ? 0.65 : 1;
     container.addChild(shadow);
 
+    // 🟣 Slime Mẫu purple ground halo ring (hidden on normal enemies)
+    const motherRing = new Sprite(this.vfxTex.slime_mother_ring);
+    motherRing.anchor.set(0.5);
+    motherRing.blendMode = 'add';
+    motherRing.position.set(0, 2);
+    motherRing.scale.set(sc);
+    motherRing.visible = isMother;
+    container.addChild(motherRing);
+
     const sprite = new Sprite(this.textures[type]);
     sprite.anchor.set(0.5, 0.92);
-    sprite.scale.set(sc * this.getEnemyScale(type));
+    sprite.scale.set(sc * this.getEnemyScale(type) * sizeMult);
     container.addChild(sprite);
 
     // Zero-cost when idle: crisp arcade additive-white impact silhouette flash!
     const flashSprite = new Sprite(this.textures[type]);
     flashSprite.anchor.set(0.5, 0.92);
-    flashSprite.scale.set(sc * this.getEnemyScale(type));
+    flashSprite.scale.set(sc * this.getEnemyScale(type) * sizeMult);
     flashSprite.blendMode = 'add';
     flashSprite.visible = false;
     container.addChild(flashSprite);
 
+    // 🛡 Bọ Giáp Samurai Front Iron Shield Sprite (visible while frontShieldHp > 0!)
+    const frontShieldHp = !isMini && def.frontShieldHp ? Math.round(def.frontShieldHp * hpMult) : 0;
+    const frontShieldSprite = new Sprite(this.vfxTex.enemy_shield);
+    frontShieldSprite.anchor.set(0.5);
+    frontShieldSprite.position.set(-28 * sc, -36 * sc);
+    frontShieldSprite.scale.set(sc * 0.95);
+    frontShieldSprite.visible = frontShieldHp > 0;
+    container.addChild(frontShieldSprite);
+
     // Determine Elemental Ward (🛡 Giáp Kháng Thường) on Elemental Trial stages (V4–V8, Wave 2+ ramp!) & Endless Wave 3+
     let hasWard = false;
-    if (this.variant === 'campaign') {
-      const lvl = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, this.levelId - 1))];
-      if (lvl.elementalTrial && this.waveIndex >= 1) {
-        const waveRamp = this.waveIndex === 1 ? 0.65 : 1.0;
-        hasWard = def.isBoss || def.isArmored || Math.random() < (lvl.wardChance ?? 0.6) * waveRamp;
+    if (!isMini) {
+      if (this.variant === 'campaign') {
+        const lvl = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, this.levelId - 1))];
+        if (lvl.elementalTrial && this.waveIndex >= 1) {
+          const waveRamp = this.waveIndex === 1 ? 0.65 : 1.0;
+          hasWard = def.isBoss || def.isArmored || Math.random() < (lvl.wardChance ?? 0.6) * waveRamp;
+        }
+      } else if (this.waveIndex >= 2) {
+        const endlessChance = Math.min(0.68, (this.waveIndex - 1) * 0.14);
+        hasWard = def.isBoss || def.isArmored || Math.random() < endlessChance;
       }
-    } else if (this.waveIndex >= 2) {
-      const endlessChance = Math.min(0.68, (this.waveIndex - 1) * 0.14);
-      hasWard = def.isBoss || def.isArmored || Math.random() < endlessChance;
     }
 
     // Zero-rebuild GPU Sprite HP Bar with delayed white-drain trail + Ward/Aura badges!
-    const hpBarWidth = type === 'boss' ? 82 : type === 'tanuki' ? 64 : 54;
-    const hpY = (type === 'boss' ? -160 : -122) * sc;
+    const hpBarWidth = type === 'boss' ? 82 : type === 'tanuki' ? 64 : isMini ? 38 : 54;
+    const hpY = (type === 'boss' ? -160 : isMini ? -88 : isMother ? -136 : -122) * sc;
     const hpBg = new Sprite(Texture.WHITE);
     hpBg.anchor.set(0.5);
     hpBg.width = hpBarWidth;
@@ -2942,7 +3078,9 @@ export class GameEngine {
     auraIcon.visible = false;
     container.addChild(auraIcon);
 
-    const maxHp = Math.round(def.hp * hpMult);
+    const maxHp = isMini
+      ? Math.round(44 * hpMult)
+      : Math.round(def.hp * hpMult * (isMother ? 1.32 : 1));
     this.entityLayer.addChild(container);
     this.enemies.push({
       id: this.nextId++,
@@ -2958,8 +3096,8 @@ export class GameEngine {
       hpBarY: hpY,
       hpShake: 0,
       hpTrailCrit: 0,
-      speed: def.speed,
-      damage: def.damage,
+      speed: isMini ? 0.54 : def.speed,
+      damage: isMini ? 16 : def.damage,
       knockbackVel: 0,
       hitTilt: 0,
       hitSquash: 0,
@@ -2982,10 +3120,25 @@ export class GameEngine {
       slamTimer: def.isBoss ? 7.5 : 0,
       supportTimer: def.isSupport ? 4.2 : 0,
       hasteTimer: 0,
+      isMother,
+      isMini,
+      frontShieldHp,
+      hasVaulted: false,
+      vaultTimer: 0,
+      vaultStartCol: colF,
+      vaultEndCol: colF,
+      groundedTimer: 0,
+      hasBlinked: false,
+      blinkLockAnnounced: false,
+      bombTimer: def.canBombard ? 3.2 + Math.random() * 1.4 : 0,
+      bombWindup: 0,
+      bossPhase: 0,
       container,
       sprite,
       flashSprite,
       shadow,
+      motherRing,
+      frontShieldSprite,
       hpBg,
       hpTrail,
       hpFill,
@@ -3117,8 +3270,14 @@ export class GameEngine {
     for (let i = 0; i < laneEnemies.length; i++) {
       const e = laneEnemies[i];
       if (e.colF >= plant.col - 0.1 && e.colF <= plant.col + range + 0.45) {
+        // 👻 Airborne phasing Ma Lồng Đèn dodges low melee bamboo slashes until grounded by Ice/Volt/Blossom/Fire!
+        if (ENEMIES[e.type].canPhase && e.groundedTimer <= 0 && !onFlame) {
+          const ep = gridToWorld(e.row + 0.4, e.colF);
+          this.spawnFloatingText(ep.x, ep.y - 86, '💨 BAY CAO!', 0xd8b4fe, 0.78);
+          continue;
+        }
         hitAny = true;
-        this.damageEnemy(e, dmg, hitElem, def.knockback ?? 0.24);
+        this.damageEnemy(e, dmg, hitElem, def.knockback ?? 0.24, true);
         const ep = gridToWorld(e.row + 0.4, e.colF);
         this.spawnHitStar(ep.x - 6, ep.y - 34, sparkColor, isEcho ? 30 : 24);
         this.spawnImpactSparks(ep.x, ep.y - 34, sparkColor, isEcho ? 7 : 5, 280, 0);
@@ -3151,6 +3310,21 @@ export class GameEngine {
     }
   }
 
+  private pickBacklineBombTarget(preferRow: number): PlantEntity | null {
+    if (this.plants.length === 0) return null;
+    // Prefer backline non-Wall plants (col <= 4) on the same lane first, then any backline plant!
+    const sameLane = this.plants.filter((p) => p.row === preferRow && p.type !== 'wall' && p.col <= 4);
+    if (sameLane.length > 0) {
+      sameLane.sort((a, b) => a.col - b.col);
+      return sameLane[0];
+    }
+    const anyBackline = this.plants.filter((p) => p.type !== 'wall' && p.col <= 4);
+    if (anyBackline.length > 0) {
+      return anyBackline[Math.floor(Math.random() * anyBackline.length)];
+    }
+    return this.plants[Math.floor(Math.random() * this.plants.length)];
+  }
+
   private triggerBossSlam(boss: EnemyEntity): void {
     const pos = gridToWorld(boss.row + 0.56, boss.colF);
     sound.playBossSlam();
@@ -3167,7 +3341,32 @@ export class GameEngine {
 
     const lanes = [boss.row - 1, boss.row + 1].filter((r) => r >= 0 && r < ROWS);
     for (const r of lanes) {
-      this.spawnEnemy('slime', r, 0.85);
+      this.spawnEnemy('slime', r, 0.85, { colF: Math.min(COLS - 0.2, boss.colF + 0.35), isMini: true });
+    }
+  }
+
+  private triggerBossPhaseBurst(boss: EnemyEntity): void {
+    const pos = gridToWorld(boss.row + 0.56, boss.colF);
+    const sc = rowScale(boss.row);
+    sound.playBossSlam();
+    this.screenShake = 17;
+    this.spawnRing(pos.x, pos.y - 24, 0xff4518, 28, 5.8, 0.48);
+    this.spawnBurst(pos.x, pos.y - 32, 0xff914d, 16, 260);
+    this.callbacks.onBanner(
+      boss.bossPhase === 1
+        ? '👹 BOSS CUỒNG NỘ (65% HP): Ném Cầu Lửa Bí Ngô — Né vòng đỏ!'
+        : '🔥 BOSS BÙNG NỔ (30% HP): Triệu hồi & Cầu Lửa Tuyến Sau!',
+      2000,
+    );
+
+    const lanes = [boss.row - 1, boss.row + 1].filter((r) => r >= 0 && r < ROWS);
+    for (const r of lanes) {
+      this.spawnEnemy('slime', r, 1.0, { colF: Math.min(COLS - 0.2, boss.colF - 0.15), isMini: true });
+    }
+
+    const target = this.pickBacklineBombTarget(boss.row);
+    if (target) {
+      this.spawnEnemyProjectile('pumpkin', pos.x - 14, pos.y - 76 * sc, target.row, target.col, 95, 1.2);
     }
   }
 
@@ -3367,7 +3566,7 @@ export class GameEngine {
 
     for (const enemy of this.enemies) {
       if (Math.abs(enemy.row - plant.row) <= 1 && Math.abs(enemy.colF - (plant.col + 0.5)) <= 1.95) {
-        this.damageEnemy(enemy, def.damage ?? 500, 'fire', 0.65);
+        this.damageEnemy(enemy, def.damage ?? 500, 'fire', 0.65, true);
       }
     }
 
@@ -3395,7 +3594,13 @@ export class GameEngine {
     }
   }
 
-  private damageEnemy(enemy: EnemyEntity, baseDmg: number, element: ElementKind, knockbackImpulse: number): void {
+  private damageEnemy(
+    enemy: EnemyEntity,
+    baseDmg: number,
+    element: ElementKind,
+    knockbackImpulse: number,
+    bypassFrontShield = false,
+  ): void {
     const def = ENEMIES[enemy.type];
     let dmg = baseDmg;
 
@@ -3626,6 +3831,69 @@ export class GameEngine {
       dmg = Math.round(dmg * 1.35);
     }
 
+    // ===== 🪲 BỌ GIÁP SAMURAI FRONT IRON SHIELD (Deflects 55% straight shots; bypassed by Mortar/Bamboo/Chili/Skills!) =====
+    if (enemy.frontShieldHp > 0) {
+      if (triggeredReaction) {
+        enemy.frontShieldHp = 0;
+        enemy.frontShieldSprite.visible = false;
+        this.spawnRing(ep.x - 16, ep.y - 34, 0xffd54f, 16, 4.2, 0.34);
+        this.spawnImpactSparks(ep.x - 16, ep.y - 34, 0xffe46b, 8, 340);
+        this.spawnFloatingText(ep.x, ep.y - 118, '💥 VỠ KHIÊN!', 0xffd54f, 0.9);
+        sound.playReaction('ward_break');
+      } else if (bypassFrontShield) {
+        // Lobbed Mortar, Bamboo Pierce, Chili, and MOBA skills deal 100% direct HP damage AND crack the shield!
+        enemy.frontShieldHp = Math.max(0, enemy.frontShieldHp - Math.round(baseDmg * 0.75));
+        if (enemy.frontShieldHp <= 0) {
+          enemy.frontShieldSprite.visible = false;
+          this.spawnRing(ep.x - 16, ep.y - 34, 0xffd54f, 16, 4.0, 0.32);
+          this.spawnImpactSparks(ep.x - 16, ep.y - 34, 0xffe46b, 8, 320);
+          this.spawnFloatingText(ep.x, ep.y - 118, '💥 VỠ KHIÊN!', 0xffd54f, 0.9);
+          sound.playReaction('ward_break');
+        }
+      } else {
+        // Straight projectile hits front iron shield — reduced to 45% until broken!
+        dmg = Math.max(4, Math.round(dmg * 0.45));
+        isResisted = true;
+        enemy.frontShieldHp = Math.max(0, enemy.frontShieldHp - baseDmg);
+        this.spawnRing(ep.x - 22, ep.y - 34, 0xffe48f, 10, 2.0, 0.16);
+        this.spawnImpactSparks(ep.x - 22, ep.y - 34, 0xfff0a0, 4, 240, Math.PI * 0.92);
+        if (enemy.frontShieldHp <= 0) {
+          enemy.frontShieldSprite.visible = false;
+          this.spawnRing(ep.x - 16, ep.y - 34, 0xffd54f, 16, 4.0, 0.32);
+          this.spawnImpactSparks(ep.x - 16, ep.y - 34, 0xffe46b, 8, 320);
+          this.spawnFloatingText(ep.x, ep.y - 118, '💥 VỠ KHIÊN!', 0xffd54f, 0.9);
+          sound.playReaction('ward_break');
+        }
+      }
+    }
+
+    // ===== 👻 MA LỒNG ĐÈN ETHEREAL GROUNDING (Ice / Volt / Blossom / Fire reveals & grounds Ghost!) =====
+    if (def.canPhase) {
+      if (
+        enemy.groundedTimer <= 0 &&
+        (element === 'ice' || element === 'wasabi' || element === 'blossom' || element === 'fire' || triggeredReaction)
+      ) {
+        enemy.groundedTimer = 4.6;
+        this.spawnRing(ep.x, ep.y - 34, 0x70ecff, 16, 3.6, 0.3);
+        this.spawnFloatingText(ep.x, ep.y - 114, '⚡ LỘ NGUYÊN HÌNH!', 0x80f0ff, 0.86);
+      }
+      if (enemy.groundedTimer > 0) {
+        dmg = Math.round(dmg * 1.25);
+      }
+    }
+
+    // ===== 🥁 TANUKI TRỐNG TAIKO WINDUP INTERRUPT (Freeze, strong knockback, or Volt/Ice/Wind reaction!) =====
+    if (
+      enemy.bombWindup > 0 &&
+      (enemy.freezeTimer > 0 || knockbackImpulse >= 0.25 || (triggeredReaction && (element === 'wasabi' || element === 'ice' || element === 'pierce')))
+    ) {
+      enemy.bombWindup = 0;
+      enemy.bombTimer = 5.5;
+      enemy.freezeTimer = Math.max(enemy.freezeTimer, 0.55);
+      this.spawnRing(ep.x, ep.y - 34, 0xffe45e, 16, 3.4, 0.28);
+      this.spawnFloatingText(ep.x, ep.y - 112, '⚡ NGẮT TRỐNG!', 0xffe066, 0.88);
+    }
+
     enemy.hp -= dmg;
     const isHeavy = isCrit || triggeredReaction || dmg >= enemy.maxHp * 0.16;
     enemy.trailDelay = Math.max(enemy.trailDelay, isCrit || triggeredReaction ? 0.32 : 0.16);
@@ -3660,6 +3928,40 @@ export class GameEngine {
         enemy.burnDps = Math.max(enemy.burnDps, 24);
       } else if (element === 'wasabi') {
         enemy.voltTimer = Math.max(enemy.voltTimer, 4.2);
+      }
+    }
+
+    // ===== 🦊 HỒ LY ẢO ẢNH LANE BLINK (At <=55% HP blinks to adjacent lane unless Chilled/Frozen!) =====
+    if (def.canBlink && !enemy.hasBlinked && enemy.hp > 0 && enemy.hp <= enemy.maxHp * 0.55) {
+      if (enemy.freezeTimer > 0 || enemy.slowTimer > 0) {
+        if (!enemy.blinkLockAnnounced) {
+          enemy.blinkLockAnnounced = true;
+          this.spawnFloatingText(ep.x, ep.y - 114, '❄️ KHÓA ẢO ẢNH!', 0x7beeff, 0.84);
+        }
+      } else {
+        enemy.hasBlinked = true;
+        const candidates = [enemy.row - 1, enemy.row + 1].filter((r) => r >= 0 && r < ROWS);
+        if (candidates.length > 0) {
+          const nextRow = candidates[Math.floor(Math.random() * candidates.length)];
+          this.spawnRing(ep.x, ep.y - 30, 0x66e8ff, 18, 3.8, 0.34);
+          this.spawnBurst(ep.x, ep.y - 30, 0xc77dff, 8, 170);
+          enemy.row = nextRow;
+          const np = gridToWorld(nextRow + 0.56, enemy.colF);
+          this.spawnRing(np.x, np.y - 30, 0xc77dff, 18, 3.8, 0.34);
+          this.spawnFloatingText(np.x, np.y - 96, '🦊 ẢO ẢNH!', 0x88f3ff, 0.9);
+          sound.playSwap();
+        }
+      }
+    }
+
+    // ===== 👹 BOSS BÍ NGÔ ONI 2-PHASE ENRAGE (65% & 30% HP: Mini Slimes + Pumpkin Fireball!) =====
+    if (def.isBoss && enemy.hp > 0) {
+      if (
+        (enemy.bossPhase === 0 && enemy.hp <= enemy.maxHp * 0.65) ||
+        (enemy.bossPhase === 1 && enemy.hp <= enemy.maxHp * 0.3)
+      ) {
+        enemy.bossPhase++;
+        this.triggerBossPhaseBurst(enemy);
       }
     }
   }
@@ -4279,7 +4581,7 @@ export class GameEngine {
         for (let eIdx = 0; eIdx < this.enemies.length; eIdx++) {
           const e = this.enemies[eIdx];
           if (e.hp > 0 && Math.abs(e.row - m.targetRow) <= 1 && Math.abs(e.colF - m.targetColF) <= 1.15) {
-            this.damageEnemy(e, m.damage, 'blossom', 0.28);
+            this.damageEnemy(e, m.damage, 'blossom', 0.28, true);
             if (!hitText) {
               hitText = true;
               this.spawnFloatingText(m.targetX, m.targetY - 46, '🌸 MƯA PHÁO!', 0xff85c0);
@@ -4367,7 +4669,7 @@ export class GameEngine {
       this.spawnLightningArc(ex + (Math.random() - 0.5) * 32, 0, ex, ey, 1.35);
       this.spawnLightningArc(ex + (Math.random() - 0.5) * 24, 0, ex, ey, 0.85);
 
-      this.damageEnemy(best, dmg, 'pierce', 0.3);
+      this.damageEnemy(best, dmg, 'wasabi', 0.3, true);
       if (lv === 3) best.freezeTimer = Math.max(best.freezeTimer, 0.55);
       this.spawnHitStar(ex, ey, 0xfff380, 42);
       this.spawnRing(ex, ey, 0x80e8ff, 18, 4.4, 0.3);
@@ -4391,7 +4693,7 @@ export class GameEngine {
             this.spawnLightningArc(prevX, prevY, ox, oy, 1.05);
             prevX = ox;
             prevY = oy;
-            this.damageEnemy(other, Math.round(dmg * 0.65), 'pierce', 0.2);
+            this.damageEnemy(other, Math.round(dmg * 0.65), 'wasabi', 0.2, true);
             this.spawnHitStar(ox, oy, 0x9ef6ff, 28);
             this.spawnImpactSparks(ox, oy, 0xfff380, 4, 220);
           }
@@ -4525,6 +4827,7 @@ export class GameEngine {
     this.updateSakuraMeteors(dt);
     this.updateSpiritOrbs(dt);
     this.updateEnemies(dt);
+    this.updateEnemyProjectiles(dt);
     this.updateLanterns(dt);
     this.updateSunOrbs(dt);
     this.updateParticles(dt);
@@ -5186,7 +5489,7 @@ export class GameEngine {
         const e = laneEnemies[eIdx];
         if (e.hp > 0 && Math.abs(e.colF - lw.colF) < 0.72 && !lw.hitEnemyIds.includes(e.id)) {
           lw.hitEnemyIds.push(e.id);
-          this.damageEnemy(e, lw.damage, lw.element, lw.knockback);
+          this.damageEnemy(e, lw.damage, lw.element, lw.knockback, true);
           if (lw.stunDuration > 0) {
             e.freezeTimer = Math.max(e.freezeTimer, lw.stunDuration);
           }
@@ -5240,7 +5543,7 @@ export class GameEngine {
                 e.row = wp.destRow;
                 e.colF = wp.destColF + (Math.random() - 0.5) * 0.45;
               }
-              this.damageEnemy(e, wp.damage, 'ice', 0.15);
+              this.damageEnemy(e, wp.damage, 'ice', 0.15, true);
               e.slowTimer = Math.max(e.slowTimer, 4.5);
               e.slowFactor = 0.45;
             }
@@ -5297,7 +5600,7 @@ export class GameEngine {
               // Group pulled non-boss enemies cleanly into the vortex's lane!
               e.row = gv.row;
             }
-            this.damageEnemy(e, gv.damage, 'blossom', 0.35);
+            this.damageEnemy(e, gv.damage, 'blossom', 0.35, true);
           }
         }
         this.releaseFxSprite(gv.sprite);
@@ -5329,7 +5632,7 @@ export class GameEngine {
           for (let eIdx = 0; eIdx < laneEnemies.length; eIdx++) {
             const e = laneEnemies[eIdx];
             if (e.hp > 0 && e.colF >= lb.startColF) {
-              this.damageEnemy(e, lb.damage, 'wasabi', 0.36);
+              this.damageEnemy(e, lb.damage, 'wasabi', 0.36, true);
               const ep = gridToWorld(e.row + 0.45, e.colF);
               this.spawnHitStar(ep.x, ep.y - 34, 0xfff078, 36);
               this.spawnImpactSparks(ep.x, ep.y - 34, 0xb4ff4d, 6, 300, 0);
@@ -5363,7 +5666,7 @@ export class GameEngine {
         for (let eIdx = 0; eIdx < this.enemies.length; eIdx++) {
           const e = this.enemies[eIdx];
           if (e.hp > 0 && Math.abs(e.row - lz.row) <= 1 && Math.abs(e.colF - lz.colF) <= 1.65) {
-            this.damageEnemy(e, dmg, 'fire', 0.04);
+            this.damageEnemy(e, dmg, 'fire', 0.04, true);
           }
         }
         if (this.particles.length < pCap) {
@@ -5390,6 +5693,110 @@ export class GameEngine {
       if (lz.life <= 0) {
         this.releaseFxSprite(lz.sprite);
         this.lavaZones.splice(i, 1);
+      }
+    }
+  }
+
+  private spawnEnemyProjectile(
+    kind: 'taiko' | 'pumpkin',
+    fromX: number,
+    fromY: number,
+    targetRow: number,
+    targetCol: number,
+    damage: number,
+    stunDuration: number,
+  ): void {
+    const tPos = getCellCenter(targetRow, targetCol);
+    const sc = rowScale(targetRow);
+    const sp = this.acquireFxSprite(kind === 'taiko' ? 'taiko_bomb' : 'pumpkin_orb', 0xffffff, false);
+    sp.position.set(fromX, fromY);
+    sp.scale.set((kind === 'pumpkin' ? 1.15 : 1.0) * sc);
+
+    // Pulsing ground warning reticle so the player can Swap (⇄ Đổi) to dodge!
+    const targetRing = this.acquireFxSprite('bomb_target', 0xffffff, true, this.shadowLayer);
+    targetRing.position.set(tPos.x, tPos.y + 4);
+    targetRing.scale.set(sc * 0.95, sc * 0.56);
+
+    this.enemyProjectiles.push({
+      kind,
+      startX: fromX,
+      startY: fromY,
+      targetRow,
+      targetCol,
+      targetX: tPos.x,
+      targetY: tPos.y - 14 * sc,
+      damage,
+      stunDuration,
+      progress: 0,
+      duration: kind === 'pumpkin' ? 1.38 : 1.32,
+      arcHeight: kind === 'pumpkin' ? 175 : 150,
+      trailTimer: 0,
+      sprite: sp,
+      targetRing,
+    });
+  }
+
+  private updateEnemyProjectiles(dt: number): void {
+    const pCap = this.getParticleCap();
+    for (let i = this.enemyProjectiles.length - 1; i >= 0; i--) {
+      const ep = this.enemyProjectiles[i];
+      ep.progress += dt / ep.duration;
+      const t = Math.min(1, ep.progress);
+      const x = ep.startX + (ep.targetX - ep.startX) * t;
+      const arc = 4 * t * (1 - t) * ep.arcHeight;
+      const y = ep.startY + (ep.targetY - ep.startY) * t - arc;
+      ep.sprite.position.set(x, y);
+      ep.sprite.rotation -= dt * (ep.kind === 'pumpkin' ? 8.5 : 10.5);
+
+      const pulse = 0.85 + Math.sin(this.elapsed * 18) * 0.16;
+      const sc = rowScale(ep.targetRow);
+      ep.targetRing.scale.set(sc * 0.98 * pulse, sc * 0.58 * pulse);
+      ep.targetRing.alpha = 0.55 + t * 0.45;
+
+      ep.trailTimer -= dt;
+      if (ep.trailTimer <= 0 && this.particles.length < pCap) {
+        ep.trailTimer = 0.045;
+        const tr = this.acquireFxSprite('dot', ep.kind === 'pumpkin' ? 0xff702b : 0xffaa33, true);
+        tr.position.set(x, y);
+        tr.scale.set(0.7);
+        this.particles.push({
+          x,
+          y,
+          vx: (Math.random() - 0.5) * 30,
+          vy: -25 - Math.random() * 25,
+          gravity: 0,
+          life: 0.24,
+          maxLife: 0.24,
+          baseScale: 0.7,
+          expandScale: 0,
+          isRing: false,
+          sprite: tr,
+        });
+      }
+
+      if (t >= 1) {
+        const hitCol = ep.kind === 'pumpkin' ? 0xff4518 : 0xff7b29;
+        this.spawnHitStar(ep.targetX, ep.targetY, 0xffe46b, ep.kind === 'pumpkin' ? 46 : 38);
+        this.spawnRing(ep.targetX, ep.targetY + 10, hitCol, 18, 3.8, 0.32);
+        this.spawnImpactSparks(ep.targetX, ep.targetY, 0xffaa33, 8, 280);
+        sound.playHit('mortar');
+        this.screenShake = Math.max(this.screenShake, ep.kind === 'pumpkin' ? 8.5 : 5.5);
+
+        const victim = this.plants.find((p) => p.row === ep.targetRow && p.col === ep.targetCol);
+        if (victim) {
+          victim.hp -= ep.damage;
+          victim.hitFlash = 0.22;
+          victim.stunTimer = Math.max(victim.stunTimer, ep.stunDuration);
+          this.spawnFloatingText(ep.targetX, ep.targetY - 52, `-${ep.damage} 💥`, 0xff6b52);
+        } else {
+          // Player skillfully swapped their backline plant out of the red reticle in time!
+          this.gainSpirit(5);
+          this.spawnFloatingText(ep.targetX, ep.targetY - 46, '💨 NÉ BOM! +5⚡', 0x7effc0, 0.86);
+        }
+
+        this.releaseFxSprite(ep.sprite);
+        this.releaseFxSprite(ep.targetRing);
+        this.enemyProjectiles.splice(i, 1);
       }
     }
   }
@@ -5438,7 +5845,7 @@ export class GameEngine {
           for (let eIdx = 0; eIdx < laneEnemies.length; eIdx++) {
             const e = laneEnemies[eIdx];
             if (Math.abs(e.colF - pr.colF) <= pr.splashRadius) {
-              this.damageEnemy(e, pr.damage, 'blossom', pr.knockback);
+              this.damageEnemy(e, pr.damage, 'blossom', pr.knockback, true);
               if (textShown < 2) {
                 textShown++;
                 const ep = gridToWorld(e.row + 0.4, e.colF);
@@ -5577,12 +5984,12 @@ export class GameEngine {
       const e = this.enemies[i];
       const def = ENEMIES[e.type];
       const sc = rowScale(e.row);
-      const baseScale = sc * this.getEnemyScale(e.type);
+      const baseScale = sc * this.getEnemyScale(e.type) * (e.isMother ? 1.18 : e.isMini ? 0.68 : 1);
 
       if (e.hp <= 0) {
         const pos = gridToWorld(e.row + 0.56, e.colF);
         this.kills++;
-        this.score += def.score;
+        this.score += e.isMini ? 35 : def.score;
         const spiritBonus = leechLv === 3 ? 16 : leechLv === 2 ? 11 : leechLv === 1 ? 7 : 0;
         this.gainSpirit(10 + spiritBonus);
 
@@ -5648,6 +6055,25 @@ export class GameEngine {
           }
         }
 
+        // 🟣 Slime Mẫu (V3+): splits into 2 fast Mini Slimes UNLESS killed while Burning or Frozen!
+        if (e.isMother && !e.isMini) {
+          if (e.burnTimer > 0 || e.freezeTimer > 0) {
+            this.spawnFloatingText(
+              pos.x,
+              pos.y - 96,
+              e.burnTimer > 0 ? '🔥 TRIỆT PHÂN THÂN!' : '❄️ KHÓA PHÂN THÂN!',
+              e.burnTimer > 0 ? 0xff914d : 0x7beeff,
+              0.84,
+            );
+          } else {
+            this.spawnRing(pos.x, pos.y - 22, 0xc77dff, 16, 3.4, 0.34);
+            this.spawnFloatingText(pos.x, pos.y - 96, '🟣 TÁCH ĐÔI!', 0xd8a8ff, 0.88);
+            const splitCol = Math.max(0.5, Math.min(COLS - 0.3, e.colF));
+            this.spawnEnemy('slime', e.row, 1, { colF: splitCol - 0.14, isMini: true });
+            this.spawnEnemy('slime', e.row, 1, { colF: splitCol + 0.24, isMini: true });
+          }
+        }
+
         sound.playKill();
         const burstColor =
           e.type === 'slime'
@@ -5671,8 +6097,9 @@ export class GameEngine {
           this.triggerHitstop(0.055);
           this.screenFlashAlpha = Math.max(this.screenFlashAlpha, 0.42);
         }
-        this.spawnFloatingText(pos.x, pos.y - 70, `+${def.score}`, 0xfff3b0);
-        if (def.sunDrop > 0) {
+        const killScore = e.isMini ? 35 : def.score;
+        this.spawnFloatingText(pos.x, pos.y - 70, `+${killScore}`, 0xfff3b0);
+        if (def.sunDrop > 0 && !e.isMini) {
           this.spawnSunOrb(pos.x, pos.y - 38, pos.y + 4, def.sunDrop, true);
         }
         this.entityLayer.removeChild(e.container);
@@ -5692,6 +6119,7 @@ export class GameEngine {
       if (e.shredTimer > 0) e.shredTimer -= dt;
       if (e.wardBrokenTimer > 0) e.wardBrokenTimer -= dt;
       if (e.hasteTimer > 0) e.hasteTimer -= dt;
+      if (e.groundedTimer > 0) e.groundedTimer = Math.max(0, e.groundedTimer - dt);
       if (e.burnTimer > 0) {
         e.burnTimer -= dt;
         e.burnFxTimer -= dt;
@@ -5747,6 +6175,40 @@ export class GameEngine {
         }
       }
 
+      // 🥁 Tanuki Trống Taiko: winds up for 1.3s beating its drum then lobs a Taiko Bomb at a backline plant!
+      let isBombWinding = false;
+      if (def.canBombard && e.freezeTimer <= 0 && e.colF >= 3.0 && e.colF <= COLS - 0.45) {
+        if (e.bombWindup > 0) {
+          isBombWinding = true;
+          e.bombWindup -= dt;
+          if (e.bombWindup <= 0) {
+            const target = this.pickBacklineBombTarget(e.row);
+            if (target) {
+              const tPos = gridToWorld(e.row + 0.52, e.colF);
+              this.spawnEnemyProjectile('taiko', tPos.x - 10, tPos.y - 44 * sc, target.row, target.col, 70, 0.9);
+              this.spawnRing(tPos.x, tPos.y - 34, 0xffaa33, 18, 3.2, 0.28);
+              this.spawnFloatingText(tPos.x, tPos.y - 90, '🥁 BOM TAIKO!', 0xffb74d, 0.86);
+              sound.playHit('mortar');
+            }
+            e.bombTimer = 6.8;
+          }
+        } else {
+          e.bombTimer -= dt;
+          if (e.bombTimer <= 0) {
+            const candidate = this.pickBacklineBombTarget(e.row);
+            if (candidate) {
+              e.bombWindup = 1.3;
+              isBombWinding = true;
+              const tPos = gridToWorld(e.row + 0.52, e.colF);
+              this.spawnRing(tPos.x, tPos.y - 30, 0xff5a2b, 16, 3.6, 0.4);
+              this.spawnFloatingText(tPos.x, tPos.y - 86, '🥁 ĐÙNG ĐÙNG!', 0xffe066, 0.84);
+            } else {
+              e.bombTimer = 2.0;
+            }
+          }
+        }
+      }
+
       if (e.knockbackVel > 0.01) {
         e.colF += e.knockbackVel * dt;
         e.knockbackVel *= Math.exp(-9.5 * dt);
@@ -5758,62 +6220,129 @@ export class GameEngine {
       if (e.hitSquash < 0.005) e.hitSquash = 0;
 
       const moveFactor = e.freezeTimer > 0 ? 0 : e.slowFactor * (e.hasteTimer > 0 ? 1.22 : 1);
+      const isPhasingGhost = !!def.canPhase && e.groundedTimer <= 0;
 
-      let blocker: PlantEntity | undefined;
-      for (let pIdx = 0; pIdx < this.plants.length; pIdx++) {
-        const p = this.plants[pIdx];
-        if (p.row === e.row && e.colF - (p.col + 0.55) < 0.56 && e.colF > p.col + 0.1) {
-          blocker = p;
-          break;
-        }
-      }
-      if (blocker) {
-        e.attacking = true;
-        if (moveFactor > 0) {
-          blocker.hp -= e.damage * moveFactor * dt;
-          blocker.hitFlash = 0.08;
-          e.walkPhase += dt * 11 * moveFactor;
-          e.sprite.rotation = Math.sin(e.walkPhase) * 0.12 - 0.08 + e.hitTilt;
-
-          // Frost Leyline Tile: chills any Yokai biting a defender standing on it!
-          if (this.getLeylineAt(blocker.row, blocker.col)?.kind === 'frost') {
-            e.slowTimer = Math.max(e.slowTimer, 2.5);
-            e.slowFactor = Math.min(e.slowFactor, 0.52);
-          }
-
-          // Iron Aegis Lv.2-3 visible golden thorns reflect & shield shockwave when Yokai bite Hiệp Sĩ Hạt Dẻ!
-          if (aegisLv >= 2 && blocker.type === 'wall') {
-            const reflectDps = aegisLv === 3 ? 75 : 35;
-            e.hp -= reflectDps * dt;
-            e.thornsFxTimer -= dt;
-            if (e.thornsFxTimer <= 0) {
-              e.thornsFxTimer = 0.48;
-              this.markBoonProc('iron_aegis');
-              const bPos = getCellCenter(blocker.row, blocker.col);
-              this.spawnRing(bPos.x + 18, bPos.y - 34, 0xffe478, 12, 2.3, 0.22);
-              this.spawnImpactSparks(bPos.x + 22, bPos.y - 34, 0xffe478, 4, 210, 0);
-            }
-            if (aegisLv === 3 && Math.random() < dt * 2.5) {
-              e.knockbackVel = Math.max(e.knockbackVel, 1.4 * (1 - def.knockbackResist));
-            }
-          }
-        }
-      } else {
+      let vaultArcY = 0;
+      if (e.vaultTimer > 0) {
+        // 🤸 Kappa Ninja mid-air parabolic vault leap!
+        e.vaultTimer = Math.max(0, e.vaultTimer - dt);
+        const vp = 1 - e.vaultTimer / 0.52;
+        e.colF = e.vaultStartCol + (e.vaultEndCol - e.vaultStartCol) * vp;
+        vaultArcY = -Math.sin(vp * Math.PI) * 78 * sc;
+        e.sprite.rotation = -vp * Math.PI * 2;
         e.attacking = false;
-        e.colF -= e.speed * moveFactor * dt;
-        e.walkPhase += dt * (e.type === 'kappa' ? 10 : 6.5) * moveFactor;
-        e.sprite.rotation = Math.sin(e.walkPhase) * 0.075 + e.hitTilt;
+      } else if (isBombWinding) {
+        // Tanuki pauses and shakes while beating the Taiko drum!
+        e.attacking = false;
+        e.sprite.rotation = Math.sin(this.elapsed * 32) * 0.16;
+      } else {
+        let blocker: PlantEntity | undefined;
+        for (let pIdx = 0; pIdx < this.plants.length; pIdx++) {
+          const p = this.plants[pIdx];
+          // 👻 Phasing Ma Lồng Đèn flies straight through frontline plants (col > 1) unless grounded!
+          if (isPhasingGhost && p.col > 1) continue;
+          if (p.row === e.row && e.colF - (p.col + 0.55) < 0.56 && e.colF > p.col + 0.1) {
+            blocker = p;
+            break;
+          }
+        }
+
+        // 🤸 Kappa Ninja Pole-Vault check when meeting its first blocker!
+        if (blocker && def.canVault && !e.hasVaulted && e.freezeTimer <= 0) {
+          const bPos = getCellCenter(blocker.row, blocker.col);
+          if (blocker.type === 'wall') {
+            // HARD COUNTER: Hiệp Sĩ Hạt Dẻ stops Kappa's leap cold & stuns it!
+            e.hasVaulted = true;
+            e.knockbackVel = 2.4;
+            e.freezeTimer = Math.max(e.freezeTimer, 1.25);
+            e.hitFlash = 0.16;
+            sound.playHit('armor');
+            this.spawnRing(bPos.x + 16, bPos.y - 36, 0xffe478, 16, 3.0, 0.28);
+            this.spawnImpactSparks(bPos.x + 18, bPos.y - 36, 0xffe478, 6, 260, 0);
+            this.spawnFloatingText(bPos.x, bPos.y - 84, '🛡 CHẶN NHẢY!', 0xffe066, 0.86);
+          } else if (e.slowTimer > 0) {
+            // FROST COUNTER: Chilled Kappa loses leap momentum!
+            e.hasVaulted = true;
+            this.spawnFloatingText(bPos.x, bPos.y - 80, '❄️ MẤT ĐÀ!', 0x7beeff, 0.84);
+          } else {
+            // Vaults right over the frontline unit into the backline!
+            e.hasVaulted = true;
+            e.vaultTimer = 0.52;
+            e.vaultStartCol = e.colF;
+            e.vaultEndCol = Math.max(0.25, blocker.col - 0.52);
+            this.spawnRing(bPos.x + 20, bPos.y - 12, 0x66ffa8, 14, 2.8, 0.28);
+            this.spawnFloatingText(bPos.x, bPos.y - 88, '🤸 NHẢY VỌT!', 0x80ffb8, 0.86);
+            sound.playSwap();
+            blocker = undefined;
+          }
+        }
+
+        if (blocker) {
+          e.attacking = true;
+          if (moveFactor > 0) {
+            blocker.hp -= e.damage * moveFactor * dt;
+            blocker.hitFlash = 0.08;
+            e.walkPhase += dt * 11 * moveFactor;
+            e.sprite.rotation = Math.sin(e.walkPhase) * 0.12 - 0.08 + e.hitTilt;
+
+            // Frost Leyline Tile: chills any Yokai biting a defender standing on it!
+            if (this.getLeylineAt(blocker.row, blocker.col)?.kind === 'frost') {
+              e.slowTimer = Math.max(e.slowTimer, 2.5);
+              e.slowFactor = Math.min(e.slowFactor, 0.52);
+            }
+
+            // Iron Aegis Lv.2-3 visible golden thorns reflect & shield shockwave when Yokai bite Hiệp Sĩ Hạt Dẻ!
+            if (aegisLv >= 2 && blocker.type === 'wall') {
+              const reflectDps = aegisLv === 3 ? 75 : 35;
+              e.hp -= reflectDps * dt;
+              e.thornsFxTimer -= dt;
+              if (e.thornsFxTimer <= 0) {
+                e.thornsFxTimer = 0.48;
+                this.markBoonProc('iron_aegis');
+                const bPos = getCellCenter(blocker.row, blocker.col);
+                this.spawnRing(bPos.x + 18, bPos.y - 34, 0xffe478, 12, 2.3, 0.22);
+                this.spawnImpactSparks(bPos.x + 22, bPos.y - 34, 0xffe478, 4, 210, 0);
+              }
+              if (aegisLv === 3 && Math.random() < dt * 2.5) {
+                e.knockbackVel = Math.max(e.knockbackVel, 1.4 * (1 - def.knockbackResist));
+              }
+            }
+          }
+        } else if (e.vaultTimer <= 0) {
+          e.attacking = false;
+          e.colF -= e.speed * moveFactor * dt;
+          e.walkPhase += dt * (e.type === 'kappa' ? 10 : 6.5) * moveFactor;
+          e.sprite.rotation = Math.sin(e.walkPhase) * 0.075 + e.hitTilt;
+        }
       }
 
       const pos = gridToWorld(e.row + 0.56, e.colF);
-      const floatY = def.isFlying ? -26 + Math.sin(this.elapsed * 3.4 + e.id) * 8 : Math.abs(Math.sin(e.walkPhase)) * -6;
+      const floatY =
+        e.vaultTimer > 0
+          ? vaultArcY
+          : def.isFlying
+            ? (e.groundedTimer > 0 ? -8 : -28 + Math.sin(this.elapsed * 3.4 + e.id) * 8)
+            : Math.abs(Math.sin(e.walkPhase)) * -6;
       e.container.position.set(pos.x, pos.y + 8 + floatY);
       e.shadow.position.set(0, -floatY);
       e.container.zIndex = pos.y + 8;
       const sx = baseScale * (1 - e.hitSquash * 0.3);
       const sy = baseScale * (1 + e.hitSquash * 0.26);
       e.sprite.scale.set(sx, sy);
-      e.sprite.alpha = 1;
+      e.sprite.alpha = isPhasingGhost ? 0.62 + Math.sin(this.elapsed * 7 + e.id) * 0.1 : 1;
+
+      e.frontShieldSprite.visible = e.frontShieldHp > 0;
+      if (e.frontShieldSprite.visible) {
+        e.frontShieldSprite.position.set(-28 * sc, -36 * sc);
+        e.frontShieldSprite.scale.set(sc * 0.95);
+        e.frontShieldSprite.rotation = e.sprite.rotation * 0.6;
+      }
+      e.motherRing.visible = !!e.isMother;
+      if (e.motherRing.visible) {
+        const mp = 0.94 + Math.sin(this.elapsed * 5 + e.id) * 0.08;
+        e.motherRing.position.set(0, -floatY + 2);
+        e.motherRing.scale.set(sc * mp, sc * mp);
+      }
 
       if (e.hitFlash > 0) {
         e.hitFlash = Math.max(0, e.hitFlash - dt);
@@ -5830,21 +6359,23 @@ export class GameEngine {
       const shredActive = e.shredTimer > 0 || e.wardBrokenTimer > 0;
 
       e.sprite.tint =
-        e.freezeTimer > 0
-          ? 0x54d8ff
-          : e.slowTimer > 0
-            ? 0x8ae8ff
-            : e.burnTimer > 0
-              ? 0xffb380
-              : e.voltTimer > 0
-                ? 0xf5ff94
-                : e.blossomTimer > 0
-                  ? 0xffb3dc
-                  : e.hasteTimer > 0
-                    ? 0xc8f4ff
-                    : wardActive
-                      ? 0xe9dcff
-                      : 0xffffff;
+        isBombWinding
+          ? 0xffcf70
+          : e.freezeTimer > 0
+            ? 0x54d8ff
+            : e.slowTimer > 0
+              ? 0x8ae8ff
+              : e.burnTimer > 0
+                ? 0xffb380
+                : e.voltTimer > 0
+                  ? 0xf5ff94
+                  : e.blossomTimer > 0
+                    ? 0xffb3dc
+                    : e.hasteTimer > 0
+                      ? 0xc8f4ff
+                      : wardActive
+                        ? 0xe9dcff
+                        : 0xffffff;
 
       // Delayed White-Drain HP Bar + Elemental Ward & Aura Badges (ZERO Graphics rebuild cost!)
       const clampedHp = Math.max(0, e.hp);
