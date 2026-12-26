@@ -130,9 +130,9 @@ export const BOONS: BoonDef[] = [
     name: 'Bội Thu Ánh Nắng',
     tag: 'KINH TẾ',
     tiers: [
-      'Nhận ngay +100 ☀ và mỗi Mặt Trời thu được cộng thêm +15 ☀!',
-      'Nhận ngay +150 ☀ và mỗi Mặt Trời thu được cộng thêm +30 ☀!',
-      'CỰC Ý: Nhận ngay +225 ☀ và mỗi Mặt Trời cộng thêm +50 ☀!',
+      'Nhận ngay +60 ☀ và mỗi Mặt Trời thu được cộng thêm +5 ☀!',
+      'Nhận ngay +95 ☀ và mỗi Mặt Trời thu được cộng thêm +10 ☀!',
+      'CỰC Ý: Nhận ngay +140 ☀ và mỗi Mặt Trời cộng thêm +18 ☀!',
     ],
   },
   {
@@ -165,7 +165,7 @@ export const WORLD_H = 720;
 export const ROWS = 5;
 export const COLS = 9;
 
-export const STARTING_SUN = 175;
+export const STARTING_SUN = 125;
 export const SKY_SUN_VALUE = 25;
 export const MAX_PLANT_LEVEL = 3;
 
@@ -194,8 +194,8 @@ export const STAGES: Record<StageId, StageDef> = {
     atmosphere: 'sakura',
     beamColor: 0xfff3c4,
     beamAlpha: 0.08,
-    startingSun: 175,
-    skySunInterval: 6.2,
+    startingSun: 125,
+    skySunInterval: 10.5,
     waveBonus: 0,
     lawnQuad: {
       tl: { x: 338, y: 212 },
@@ -213,8 +213,8 @@ export const STAGES: Record<StageId, StageDef> = {
     atmosphere: 'maple',
     beamColor: 0xffb86b,
     beamAlpha: 0.11,
-    startingSun: 175,
-    skySunInterval: 6.6,
+    startingSun: 125,
+    skySunInterval: 11.0,
     waveBonus: 1,
     lawnQuad: {
       tl: { x: 325, y: 230 },
@@ -232,8 +232,8 @@ export const STAGES: Record<StageId, StageDef> = {
     atmosphere: 'firefly',
     beamColor: 0x8cb8ff,
     beamAlpha: 0.07,
-    startingSun: 225,
-    skySunInterval: 8.2,
+    startingSun: 150,
+    skySunInterval: 13.5,
     waveBonus: 2,
     lawnQuad: {
       tl: { x: 363, y: 218 },
@@ -251,8 +251,8 @@ export const STAGES: Record<StageId, StageDef> = {
     atmosphere: 'snow',
     beamColor: 0xdcf4ff,
     beamAlpha: 0.1,
-    startingSun: 200,
-    skySunInterval: 6.8,
+    startingSun: 150,
+    skySunInterval: 11.5,
     waveBonus: 3,
     lawnQuad: {
       tl: { x: 326, y: 214 },
@@ -297,13 +297,13 @@ export function getCellCenter(row: number, col: number): Point2D {
 }
 
 export function worldToCell(x: number, y: number): { row: number; col: number } | null {
-  if (y < LAWN_QUAD.tl.y - 18 || y > LAWN_QUAD.bl.y + 18) return null;
+  if (y < LAWN_QUAD.tl.y - 8 || y > LAWN_QUAD.bl.y + 10) return null;
   const cy = Math.max(LAWN_QUAD.tl.y, Math.min(LAWN_QUAD.bl.y - 1, y));
   const vp = (cy - LAWN_QUAD.tl.y) / (LAWN_QUAD.bl.y - LAWN_QUAD.tl.y);
   const v = Math.pow(Math.max(0, Math.min(1, vp)), 1 / 1.07);
   const leftX = LAWN_QUAD.tl.x + (LAWN_QUAD.bl.x - LAWN_QUAD.tl.x) * vp;
   const rightX = LAWN_QUAD.tr.x + (LAWN_QUAD.br.x - LAWN_QUAD.tr.x) * vp;
-  if (x < leftX - 18 || x > rightX + 18) return null;
+  if (x < leftX - 10 || x > rightX + 10) return null;
   const cx = Math.max(leftX, Math.min(rightX - 1, x));
   const u = (cx - leftX) / (rightX - leftX);
   const row = Math.floor(v * ROWS);
@@ -328,17 +328,17 @@ export const PLANTS: Record<PlantId, PlantDef> = {
   sun: {
     id: 'sun',
     name: 'Tinh Linh Nắng',
-    desc: 'Tạo Ánh Nắng • 🌟 Bình Minh: Tỏa sóng nắng tặng thêm ☀ & nạp +18% chiêu cho đồng đội gần!',
+    desc: 'Tạo Ánh Nắng • 🌟 Bình Minh: Tặng thêm ☀ & nạp +18% chiêu cho đồng đội 3×3!',
     hotkey: '1',
     cost: 50,
-    cooldown: 4.8,
+    cooldown: 6.2,
     hp: 110,
     sprite: './assets/sun_blossom.png',
-    sunInterval: 6.2,
+    sunInterval: 11.5,
     sunValue: 25,
     skillName: '☀️ Bình Minh Rực Rỡ',
     skillDesc: 'Tỏa sóng nắng tặng thêm Mặt Trời & nạp +18% hồi chiêu cho tinh linh xung quanh',
-    skillCooldown: 14,
+    skillCooldown: 22,
   },
   pea: {
     id: 'pea',
@@ -496,7 +496,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     damage: 30,
     knockbackResist: 0.25,
     score: 160,
-    sunDrop: 10,
+    sunDrop: 0,
     sprite: './assets/kappa_jumper.png',
     scale: 1.0,
   },
@@ -508,7 +508,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     damage: 35,
     knockbackResist: 0.62,
     score: 220,
-    sunDrop: 15,
+    sunDrop: 5,
     sprite: './assets/armored_beetle.png',
     scale: 1.06,
     isArmored: true,
@@ -521,7 +521,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     damage: 30,
     knockbackResist: 0.36,
     score: 270,
-    sunDrop: 20,
+    sunDrop: 10,
     sprite: './assets/kitsune_mage.png',
     scale: 1.06,
     isFlying: true,
@@ -535,7 +535,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     damage: 28,
     knockbackResist: 0.3,
     score: 200,
-    sunDrop: 15,
+    sunDrop: 5,
     sprite: './assets/lantern_ghost.png',
     scale: 1.04,
     isFlying: true,
@@ -548,7 +548,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     damage: 42,
     knockbackResist: 0.78,
     score: 340,
-    sunDrop: 25,
+    sunDrop: 15,
     sprite: './assets/tanuki_bomber.png',
     scale: 1.12,
     isArmored: true,
@@ -561,7 +561,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     damage: 58,
     knockbackResist: 0.9,
     score: 950,
-    sunDrop: 50,
+    sunDrop: 35,
     sprite: './assets/boss_tengu.png',
     scale: 1.32,
     isArmored: true,
@@ -589,7 +589,7 @@ export const LEVELS: LevelDef[] = [
     availablePlants: ['sun', 'pea'],
     featuredEnemy: 'slime',
     unlockReward: 'wall',
-    startingSun: 175,
+    startingSun: 125,
     waves: [
       { enemy: 'slime', count: 5, interval: 4.1, label: 'Đợt 1: Slime Oni tiến vào khu vườn!' },
       { enemy: 'slime', count: 6, interval: 3.5, label: 'Đợt 2: Đàn Slime kéo đến đông hơn!' },
@@ -606,7 +606,7 @@ export const LEVELS: LevelDef[] = [
     availablePlants: ['sun', 'pea', 'wall'],
     featuredEnemy: 'kappa',
     unlockReward: 'ice',
-    startingSun: 175,
+    startingSun: 125,
     waves: [
       { enemy: 'slime', count: 5, interval: 3.8, label: 'Đợt 1: Slime Oni mở đường!' },
       { enemy: 'kappa', count: 5, interval: 3.4, mix: ['slime'], label: 'Đợt 2: Quái mới — Kappa Ninja tốc độ!' },
@@ -623,7 +623,7 @@ export const LEVELS: LevelDef[] = [
     availablePlants: ['sun', 'pea', 'wall', 'ice'],
     featuredEnemy: 'beetle',
     unlockReward: 'bamboo',
-    startingSun: 200,
+    startingSun: 150,
     waves: [
       { enemy: 'slime', count: 5, interval: 3.6, label: 'Đợt 1: Lá đỏ mùa thu rơi!' },
       { enemy: 'kappa', count: 6, interval: 3.2, mix: ['slime'], label: 'Đợt 2: Tiền quân Kappa!' },
@@ -641,7 +641,7 @@ export const LEVELS: LevelDef[] = [
     availablePlants: ['sun', 'pea', 'wall', 'ice', 'bamboo'],
     featuredEnemy: 'kitsune',
     unlockReward: 'chili',
-    startingSun: 200,
+    startingSun: 150,
     waves: [
       { enemy: 'kappa', count: 6, interval: 3.4, mix: ['slime'], label: 'Đợt 1: Kappa tập kích mùa thu!' },
       { enemy: 'kitsune', count: 4, interval: 3.6, mix: ['beetle'], label: 'Đợt 2: 🦊 Quái mới — Hồ Ly Ảo Ảnh tăng tốc & hồi máu Yokai!' },
@@ -659,7 +659,7 @@ export const LEVELS: LevelDef[] = [
     availablePlants: ['sun', 'pea', 'wall', 'ice', 'bamboo', 'chili'],
     featuredEnemy: 'ghost',
     unlockReward: 'mortar',
-    startingSun: 225,
+    startingSun: 150,
     waves: [
       { enemy: 'slime', count: 6, interval: 3.4, label: 'Đợt 1: Đêm trăng đình cổ!' },
       { enemy: 'ghost', count: 5, interval: 3.4, mix: ['slime'], label: 'Đợt 2: Quái mới — Ma Lồng Đèn bay!' },
@@ -678,7 +678,7 @@ export const LEVELS: LevelDef[] = [
     availablePlants: ['sun', 'pea', 'wall', 'ice', 'bamboo', 'chili', 'mortar'],
     featuredEnemy: 'tanuki',
     unlockReward: 'lotus',
-    startingSun: 225,
+    startingSun: 150,
     waves: [
       { enemy: 'ghost', count: 6, interval: 3.2, mix: ['slime'], label: 'Đợt 1: Ma Lồng Đèn tuần tra!' },
       { enemy: 'tanuki', count: 3, interval: 4.1, mix: ['ghost'], label: 'Đợt 2: Quái mới — Tanuki Trống Taiko!' },
@@ -697,7 +697,7 @@ export const LEVELS: LevelDef[] = [
     availablePlants: ['sun', 'pea', 'wall', 'ice', 'bamboo', 'chili', 'mortar', 'lotus'],
     featuredEnemy: 'tanuki',
     unlockReward: 'wasabi',
-    startingSun: 250,
+    startingSun: 175,
     waves: [
       { enemy: 'kappa', count: 6, interval: 3.1, mix: ['slime'], label: 'Đợt 1: Bão tuyết kéo đến!' },
       { enemy: 'ghost', count: 6, interval: 3.0, mix: ['beetle', 'kitsune'], label: 'Đợt 2: Tinh Linh Sen Vàng hồi máu toàn sân!' },
@@ -716,7 +716,7 @@ export const LEVELS: LevelDef[] = [
     shortTitle: 'V8',
     availablePlants: ['sun', 'pea', 'wall', 'ice', 'bamboo', 'chili', 'mortar', 'lotus', 'wasabi'],
     featuredEnemy: 'boss',
-    startingSun: 275,
+    startingSun: 175,
     waves: [
       { enemy: 'kappa', count: 7, interval: 2.9, mix: ['slime'], label: 'Đợt 1: Tiền trạm của Boss!' },
       { enemy: 'beetle', count: 6, interval: 3.0, mix: ['ghost', 'kitsune'], label: 'Đợt 2: Tinh Linh Lôi Quất khai hỏa Laser!' },

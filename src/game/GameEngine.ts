@@ -305,6 +305,7 @@ interface FloatingText {
   vy: number;
   life: number;
   maxLife: number;
+  baseScale: number;
   sprite: Sprite;
 }
 
@@ -350,6 +351,8 @@ export class GameEngine {
   private sunLayer = new Container();
   private atmosphereLayer = new Container();
 
+  private placementGuideGfx = new Graphics();
+  private lastGuideSig = '';
   private hoverGfx = new Graphics();
   private slashGfx = new Graphics();
   private screenFlashGfx = new Graphics();
@@ -1142,6 +1145,7 @@ export class GameEngine {
     this.gridGuide = new Graphics();
     this.redrawGridGuide();
     this.gridLayer.addChild(this.gridGuide);
+    this.gridLayer.addChild(this.placementGuideGfx);
     this.gridLayer.addChild(this.hoverGfx);
 
     // Pre-draw full-screen flash rect ONCE (zero per-frame clear/fill!)
@@ -1489,7 +1493,7 @@ export class GameEngine {
     this.waveSpawnTimer = 4.2;
     this.waveCooldownTimer = 0;
     this.totalSpawned = 0;
-    this.skySunTimer = this.stage === 'night' ? 4.8 : 3.2;
+    this.skySunTimer = this.stage === 'night' ? 7.5 : 5.5;
     this.screenShake = 0;
     this.hitstopTimer = 0;
     this.hitstopCooldown = 0;
@@ -1584,7 +1588,7 @@ export class GameEngine {
   public getPrepEarlyBonus(): number {
     if (this.prepTimer <= 0) return 0;
     const ratio = Math.max(0, Math.min(1, this.prepTimer / Math.max(1, this.prepTotal)));
-    return Math.round(15 + ratio * 25);
+    return Math.round(10 + ratio * 15);
   }
 
   public skipPrepPhase(): void {
@@ -1697,7 +1701,7 @@ export class GameEngine {
     sound.playBoonPick();
 
     if (id === 'golden_sun') {
-      const bonusSun = nextLv === 3 ? 225 : nextLv === 2 ? 150 : 100;
+      const bonusSun = nextLv === 3 ? 140 : nextLv === 2 ? 95 : 60;
       this.sun += bonusSun;
       this.sunCollected += bonusSun;
       this.spawnRing(WORLD_W * 0.5, WORLD_H * 0.45, 0xffe46b, 26, 5.2, 0.45);
@@ -2067,6 +2071,8 @@ export class GameEngine {
     this.particles = [];
     this.floatingTexts = [];
     this.damageNumbers = [];
+    this.placementGuideGfx.clear();
+    this.lastGuideSig = '';
     this.hoverGfx.clear();
     if (this.ghostSprite) this.ghostSprite.visible = false;
   }
@@ -2103,7 +2109,133 @@ export class GameEngine {
     }
   }
 
+  /**
+   * Highlights ALL valid empty slots, gold mergeable targets, and swap/shovel cells across the 5×9 perspective lawn
+   * whenever the player selects a Spirit to buy, Move/Swap, or Shovel — cached so it redraws ONLY when state changes!
+   */
+  private updatePlacementGuide(): void {
+    const active = this.mode === 'playing' && (this.selectedPlant !== null || this.moveSelected || this.shovelSelected);
+    if (!active) {
+      if (this.lastGuideSig !== '') {
+        this.placementGuideGfx.clear();
+        this.lastGuideSig = '';
+      }
+      return;
+    }
+
+    const canAfford =
+      this.selectedPlant !== null
+        ? this.sun >= PLANTS[this.selectedPlant].cost && this.cooldowns[this.selectedPlant] <= 0
+        : true;
+    let plantHash = '';
+    for (let i = 0; i < this.plants.length; i++) {
+      const p = this.plants[i];
+      plantHash += `${p.row},${p.col},${p.type},${p.level};`;
+    }
+    const sig = `${this.selectedPlant ?? ''}|${this.moveSelected ? 1 : 0}|${this.moveSourceId ?? ''}|${this.shovelSelected ? 1 : 0}|${canAfford ? 1 : 0}|${this.stage}|${plantHash}`;
+    if (sig === this.lastGuideSig) return;
+    this.lastGuideSig = sig;
+
+    const g = this.placementGuideGfx;
+    g.clear();
+
+    const occ: (PlantEntity | undefined)[][] = Array.from({ length: ROWS }, () => new Array(COLS));
+    for (let i = 0; i < this.plants.length; i++) {
+      const p = this.plants[i];
+      occ[p.row][p.col] = p;
+    }
+
+    const drawTile = (
+      row: number,
+      col: number,
+      fillColor: number,
+      fillAlpha: number,
+      strokeColor: number,
+      strokeAlpha: number,
+      strokeWidth: number,
+      drawPlus = false,
+    ) => {
+      const poly = getCellPolygon(row, col);
+      g.moveTo(poly[0].x, poly[0].y);
+      for (let i = 1; i < poly.length; i++) g.lineTo(poly[i].x, poly[i].y);
+      g.closePath();
+      if (fillAlpha > 0) g.fill({ color: fillColor, alpha: fillAlpha });
+      if (strokeAlpha > 0) g.stroke({ color: strokeColor, alpha: strokeAlpha, width: strokeWidth });
+      if (drawPlus) {
+        const c = getCellCenter(row, col);
+        const r = 6.5 * rowScale(row);
+        g.moveTo(c.x - r, c.y).lineTo(c.x + r, c.y);
+        g.moveTo(c.x, c.y - r * 0.72).lineTo(c.x, c.y + r * 0.72);
+        g.stroke({ color: strokeColor, alpha: strokeAlpha * 0.85, width: 2 });
+      }
+    };
+
+    if (this.selectedPlant) {
+      const def = PLANTS[this.selectedPlant];
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const existing = occ[r][c];
+          if (!existing) {
+            // Open valid slot: crisp luminous jade-green tile + subtle '+' marker
+            drawTile(
+              r,
+              c,
+              canAfford ? 0x6bff91 : 0xffe49c,
+              canAfford ? 0.16 : 0.08,
+              canAfford ? 0xb4ffbe : 0xffe8a6,
+              canAfford ? 0.68 : 0.36,
+              1.9,
+              canAfford,
+            );
+          } else if (existing.type === def.id && existing.level < MAX_PLANT_LEVEL && !def.isExplosive) {
+            // Mergeable Lv.2/Lv.3 target: glowing golden highlight!
+            drawTile(r, c, 0xffd54f, canAfford ? 0.3 : 0.14, 0xfff59d, canAfford ? 0.92 : 0.48, 2.6, false);
+          } else {
+            // Occupied non-mergeable slot: faint muted red hint
+            drawTile(r, c, 0xff4c4c, 0.08, 0xff6b6b, 0.22, 1.2, false);
+          }
+        }
+      }
+      return;
+    }
+
+    if (this.moveSelected) {
+      const src = this.moveSourceId !== null ? this.plants.find((p) => p.id === this.moveSourceId) : null;
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const existing = occ[r][c];
+          if (!src) {
+            if (existing) {
+              drawTile(r, c, 0x45d2ff, 0.24, 0xb8f3ff, 0.82, 2.2, false);
+            }
+          } else {
+            if (existing && existing.id === src.id) continue;
+            if (!existing) {
+              drawTile(r, c, 0x45d2ff, 0.16, 0x9ef0ff, 0.62, 1.8, true);
+            } else if (existing.type === src.type && existing.level < MAX_PLANT_LEVEL) {
+              drawTile(r, c, 0xffd54f, 0.32, 0xfff59d, 0.92, 2.6, false);
+            } else {
+              drawTile(r, c, 0x90d8ff, 0.14, 0xd4f4ff, 0.48, 1.6, false);
+            }
+          }
+        }
+      }
+      return;
+    }
+
+    if (this.shovelSelected) {
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          if (occ[r][c]) {
+            drawTile(r, c, 0xff4c4c, 0.22, 0xff8a80, 0.82, 2.2, false);
+          }
+        }
+      }
+    }
+  }
+
   private updateHoverVisual(): void {
+    this.updatePlacementGuide();
     this.hoverGfx.clear();
     if (!this.ghostSprite) return;
     this.ghostSprite.visible = false;
@@ -2559,20 +2691,20 @@ export class GameEngine {
     orb.ctrlX = orb.x * 0.55 + 42;
     orb.ctrlY = Math.min(orb.y, 120) - 90;
     const gsLv = this.getBoonLevel('golden_sun');
-    const bonus = gsLv === 3 ? 50 : gsLv === 2 ? 30 : gsLv === 1 ? 15 : 0;
+    const bonus = gsLv === 3 ? 18 : gsLv === 2 ? 10 : gsLv === 1 ? 5 : 0;
     const total = orb.value + bonus;
     this.sun += total;
     this.sunCollected += total;
     this.gainSpirit(3);
     sound.playSun();
-    this.spawnHitStar(orb.x, orb.y, 0xfff08a, gsLv > 0 ? 28 : 18);
-    this.spawnRing(orb.x, orb.y, gsLv > 0 ? 0xffd54f : 0xffe46b, gsLv > 0 ? 18 : 14, gsLv > 0 ? 3.2 : 2.5, 0.28);
-    this.spawnImpactSparks(orb.x, orb.y, 0xffe87d, gsLv > 0 ? 7 : 4, 175);
+    this.spawnHitStar(orb.x, orb.y, 0xfff08a, gsLv > 0 ? 24 : 16);
+    this.spawnRing(orb.x, orb.y, gsLv > 0 ? 0xffd54f : 0xffe46b, gsLv > 0 ? 15 : 12, gsLv > 0 ? 2.8 : 2.2, 0.24);
+    this.spawnImpactSparks(orb.x, orb.y, 0xffe87d, gsLv > 0 ? 6 : 3, 165);
     if (gsLv > 0) {
       this.markBoonProc('golden_sun');
-      this.spawnFloatingText(orb.x, orb.y - 16, `+${total} ☀ ✨`, 0xffe04d);
+      this.spawnFloatingText(orb.x + 14, orb.y - 34, `+${total}☀`, 0xffe04d, 0.8);
     } else {
-      this.spawnFloatingText(orb.x, orb.y - 16, `+${total} ☀`, 0xffe566);
+      this.spawnFloatingText(orb.x + 14, orb.y - 34, `+${total}☀`, 0xffe566, 0.74);
     }
     this.emitHud();
   }
@@ -3193,7 +3325,7 @@ export class GameEngine {
   }
 
   /** Cached GPU texture floating text: ZERO per-hit Canvas2D uploads for rock-solid 60 FPS! */
-  private spawnFloatingText(x: number, y: number, label: string, color: number): void {
+  private spawnFloatingText(x: number, y: number, label: string, color: number, scale = 1.0): void {
     const maxTexts = this.isMobile ? 7 : 12;
     if (this.floatingTexts.length >= maxTexts) {
       const oldest = this.floatingTexts.shift();
@@ -3229,8 +3361,8 @@ export class GameEngine {
     const sp = this.acquireFxSprite('dot', 0xffffff, false);
     sp.texture = tex;
     sp.position.set(x, y);
-    sp.scale.set(1.38);
-    this.floatingTexts.push({ x, y, vy: -58, life: 0.72, maxLife: 0.72, sprite: sp });
+    sp.scale.set(1.32 * scale);
+    this.floatingTexts.push({ x, y, vy: -58, life: 0.72, maxLife: 0.72, baseScale: scale, sprite: sp });
   }
 
   /** Pooled zero-allocation GPU BitmapText damage popup (crisp small normal vs punchy golden Crit!) */
@@ -4136,10 +4268,10 @@ export class GameEngine {
       if (p.type === 'sun') {
         p.timer -= dt * rateMult;
         if (p.timer <= 0) {
-          p.timer = def.sunInterval ?? 6.2;
+          p.timer = def.sunInterval ?? 11.5;
           const pos = getCellCenter(p.row, p.col);
-          const val = (def.sunValue ?? 25) + (p.level - 1) * 15;
-          this.spawnSunOrb(pos.x, pos.y - 46, pos.y + 4, val, true);
+          const val = (def.sunValue ?? 25) + (p.level - 1) * 10;
+          this.spawnSunOrb(pos.x + 12, pos.y - 46, pos.y + 4, val, true);
           p.recoil = 0.3;
         }
       } else if (def.isHealer) {
@@ -4197,9 +4329,9 @@ export class GameEngine {
     const lvMult = 1 + (p.level - 1) * 0.55;
 
     if (p.type === 'sun') {
-      // ☀️ Bình Minh Rực Rỡ: spawns bonus Sun & boosts nearby 3×3 allies' MOBA Skill Charge +18%!
-      const val = 25 + (p.level - 1) * 15;
-      this.spawnSunOrb(pos.x, pos.y - 52, pos.y + 6, val, true);
+      // ☀️ Bình Minh Rực Rỡ: spawns modest bonus Sun & boosts nearby 3×3 allies' MOBA Skill Charge +18%!
+      const val = 15 + (p.level - 1) * 10;
+      this.spawnSunOrb(pos.x + 14, pos.y - 52, pos.y + 6, val, true);
       this.spawnRing(pos.x, pos.y - 24, 0xffe46b, 20, 4.4, 0.42);
       this.spawnHitStar(pos.x, pos.y - 34, 0xfff3a8, 30);
       for (const ally of this.plants) {
@@ -5238,7 +5370,7 @@ export class GameEngine {
   }
 
   private updateSunOrbs(dt: number): void {
-    const gsScale = this.getBoonLevel('golden_sun') > 0 ? 1.15 : 1.0;
+    const gsScale = this.getBoonLevel('golden_sun') > 0 ? 0.88 : 0.76;
     const pCap = this.getParticleCap();
     for (let i = this.sunOrbs.length - 1; i >= 0; i--) {
       const orb = this.sunOrbs[i];
@@ -5398,8 +5530,8 @@ export class GameEngine {
       const elapsed = ft.maxLife - ft.life;
       ft.y += ft.vy * dt * (elapsed < 0.14 ? 1.35 : 0.85);
       ft.sprite.position.set(ft.x, ft.y);
-      const pop = elapsed < 0.14 ? 1.38 - (elapsed / 0.14) * 0.38 : 1.0;
-      ft.sprite.scale.set(pop);
+      const pop = elapsed < 0.14 ? 1.32 - (elapsed / 0.14) * 0.32 : 1.0;
+      ft.sprite.scale.set(pop * ft.baseScale);
       ft.sprite.alpha = Math.min(1, (ft.life / ft.maxLife) * 1.45);
     }
 
@@ -5434,6 +5566,7 @@ export class GameEngine {
 
   private emitHud(): void {
     this.syncTickerFps();
+    this.updatePlacementGuide();
     const cdDiv = (id: PlantId) => Math.max(0.1, this.getPlantCooldownDuration(id));
     const cooldownRatios: Record<PlantId, number> = {
       sun: this.cooldowns.sun / cdDiv('sun'),
