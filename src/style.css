@@ -2029,6 +2029,70 @@ body {
   font-weight: 700;
 }
 
+.leyline-legend {
+  background: linear-gradient(180deg, #fffdf7 0%, #f5ecdc 100%);
+  border: 2px solid #d4b88d;
+  border-radius: 12px;
+  padding: 7px 10px;
+  margin-bottom: 12px;
+  text-align: left;
+}
+
+.leyline-legend-title {
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--wood-dark);
+  margin-bottom: 5px;
+}
+
+.leyline-chips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.leyline-chip {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.25;
+  padding: 4px 7px;
+  border-radius: 8px;
+  border: 1.5px solid transparent;
+}
+
+.leyline-chip.ley-flame {
+  background: #fff0e6;
+  border-color: #ff8b4d;
+  color: #8c2604;
+}
+
+.leyline-chip.ley-spirit {
+  background: #f5ecff;
+  border-color: #b77dff;
+  color: #4a1580;
+}
+
+.leyline-chip.ley-echo {
+  background: #fff9df;
+  border-color: #e6b822;
+  color: #6b4900;
+}
+
+.leyline-chip.ley-frost {
+  background: #e8faff;
+  border-color: #4ccce8;
+  color: #094b63;
+}
+
+.plant-tip.leyline-tip {
+  background: rgba(24, 16, 40, 0.9);
+  border-color: rgba(255, 224, 128, 0.82);
+  color: #fff8de;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+}
+
 @media (max-height: 500px) {
   .combo-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2046,5 +2110,20 @@ body {
 
   .combo-desc {
     font-size: 10px;
+  }
+
+  .leyline-legend {
+    padding: 5px 8px;
+    margin-bottom: 8px;
+  }
+
+  .leyline-legend-title {
+    font-size: 11px;
+    margin-bottom: 4px;
+  }
+
+  .leyline-chip {
+    font-size: 9.5px;
+    padding: 3px 5px;
   }
 }

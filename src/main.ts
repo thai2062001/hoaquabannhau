@@ -1,5 +1,5 @@
 import './style.css';
-import { BOONS, ENEMIES, LEVELS, PLANT_ORDER, PLANTS, STAGE_ORDER, STAGES } from './game/config';
+import { BOONS, ENEMIES, LEVELS, LEYLINES, PLANT_ORDER, PLANTS, STAGE_ORDER, STAGES } from './game/config';
 import { GameEngine } from './game/GameEngine';
 import { BoonId, HudSnapshot, PlantId, StageId } from './game/types';
 
@@ -453,10 +453,15 @@ function renderHud(snap: HudSnapshot): void {
 
   const showingInspectedBoon = inspectedBoonTip && performance.now() < inspectedBoonUntil;
   let nextTip = '';
+  let isLeylineTip = false;
   if (showingInspectedBoon) {
     nextTip = inspectedBoonTip;
   } else if (snap.ultAiming) {
     nextTip = '🌸 Vuốt ngang màn hình (hoặc bấm lại nút CHÉM) để tung Nhất Kiếm Anh Đào!';
+  } else if (snap.hoveredLeyline) {
+    const ley = LEYLINES[snap.hoveredLeyline];
+    nextTip = `${ley.icon} ${ley.name}: ${ley.desc}`;
+    isLeylineTip = true;
   } else if (snap.moveSelected) {
     nextTip = '⇄ Chạm vào 1 chiến binh, rồi chạm ô trống để dời — hoặc chạm chiến binh cùng loại để GHÉP CẤP MIỄN PHÍ!';
   } else if (snap.shovelSelected) {
@@ -465,6 +470,7 @@ function renderHud(snap: HudSnapshot): void {
     const p = PLANTS[snap.selectedPlant];
     nextTip = `${p.name} (☀${p.cost}): ${p.desc}`;
   }
+  plantTip.classList.toggle('leyline-tip', isLeylineTip);
   if (nextTip !== lastTipText) {
     lastTipText = nextTip;
     if (nextTip) {

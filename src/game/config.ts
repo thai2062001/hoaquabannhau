@@ -1,6 +1,41 @@
-import { BoonDef, EnemyDef, EnemyId, LevelDef, PlantDef, PlantId, StageDef, StageId, WaveSpawn } from './types';
+import { BoonDef, EnemyDef, EnemyId, LevelDef, LeylineDef, LeylineKind, PlantDef, PlantId, StageDef, StageId, WaveSpawn } from './types';
 
 export const MAX_BOON_LEVEL = 3;
+
+export const LEYLINES: Record<LeylineKind, LeylineDef> = {
+  flame: {
+    id: 'flame',
+    icon: '🔥',
+    name: 'Ô Hỏa Mạch',
+    shortName: 'Hỏa Mạch',
+    color: 0xff7b29,
+    desc: 'Mọi đạn/chém từ ô này nhuốm 🔥 Lửa (+20% ST) — kích Tan Chảy / Quá Tải / Hỏa Hoa!',
+  },
+  spirit: {
+    id: 'spirit',
+    icon: '🌀',
+    name: 'Ô Tụ Linh',
+    shortName: 'Tụ Linh',
+    color: 0xa474ff,
+    desc: 'Nạp Chiêu MOBA nhanh ×1.75 & tăng +25% tốc tạo Ánh Nắng / hồi máu!',
+  },
+  echo: {
+    id: 'echo',
+    icon: '⭐',
+    name: 'Ô Song Ảnh',
+    shortName: 'Song Ảnh',
+    color: 0xffd54f,
+    desc: '35% tỉ lệ nhân đôi đòn bắn, cú chém hoặc Ánh Nắng kèm chớp vàng!',
+  },
+  frost: {
+    id: 'frost',
+    icon: '❄️',
+    name: 'Ô Sương Hàn',
+    shortName: 'Sương Hàn',
+    color: 0x6cecff,
+    desc: 'Yokai đi qua tự dính ❄️ Băng (-40% tốc) mở combo • Tướng đứng đây phản băng kẻ cắn!',
+  },
+};
 
 export const BOONS: BoonDef[] = [
   {

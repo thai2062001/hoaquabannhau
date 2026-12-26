@@ -126,6 +126,17 @@ export interface EnemyDef {
   isBoss?: boolean;
 }
 
+export type LeylineKind = 'flame' | 'spirit' | 'echo' | 'frost';
+
+export interface LeylineDef {
+  id: LeylineKind;
+  icon: string;
+  name: string;
+  shortName: string;
+  color: number;
+  desc: string;
+}
+
 export interface HudSnapshot {
   mode: GameMode;
   stage: StageId;
@@ -142,6 +153,7 @@ export interface HudSnapshot {
   totalWaves: number;
   waveProgress: number; // 0..1
   selectedPlant: PlantId | null;
+  hoveredLeyline: LeylineKind | null;
   shovelSelected: boolean;
   moveSelected: boolean;
   moveCooldown: number; // 0..1

@@ -17,6 +17,7 @@ import {
   getCellPolygon,
   gridToWorld,
   LEVELS,
+  LEYLINES,
   MAX_BOON_LEVEL,
   MAX_PLANT_LEVEL,
   PLANT_ORDER,
@@ -39,6 +40,7 @@ import {
   EnemyId,
   GameMode,
   HudSnapshot,
+  LeylineKind,
   PlantId,
   PlayVariant,
   StageId,
@@ -341,6 +343,16 @@ interface AtmosphereParticle {
   sprite: Sprite;
 }
 
+interface LeylineTile {
+  row: number;
+  col: number;
+  kind: LeylineKind;
+  container: Container;
+  rune: Sprite;
+  glow: Sprite;
+  phase: number;
+}
+
 interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
   onBanner: (text: string, durationMs?: number) => void;
@@ -352,6 +364,7 @@ export class GameEngine {
   private rootContainer = new Container();
   private bgLayer = new Container();
   private gridLayer = new Container();
+  private leylineLayer = new Container();
   private shadowLayer = new Container();
   private entityLayer = new Container();
   private fxNormalLayer = new Container();
@@ -434,6 +447,7 @@ export class GameEngine {
   private lavaZones: LavaZoneEntity[] = [];
   private sunOrbs: SunOrbEntity[] = [];
   private lanterns: LanternEntity[] = [];
+  private leylines: LeylineTile[] = [];
   private particles: ParticleEntity[] = [];
   private floatingTexts: FloatingText[] = [];
   private damageNumbers: DamageNumber[] = [];
@@ -456,6 +470,7 @@ export class GameEngine {
   private elapsed = 0;
 
   private hoverCell: { row: number; col: number } | null = null;
+  private hoveredLeyline: LeylineKind | null = null;
   private callbacks: EngineCallbacks;
   private hostEl: HTMLElement;
 
@@ -1164,6 +1179,100 @@ export class GameEngine {
       g.circle(0, 0, 26);
       g.fill({ color: 0x000000, alpha: 0 });
     });
+
+    // Dynamic Randomized Leyline Tiles — 5 pre-baked GPU 2.5D magic rune textures (ZERO per-frame redraws!)
+    bake('leyline_glow', (g) => {
+      g.circle(0, 0, 52);
+      g.fill({ color: 0xffffff, alpha: 0.16 });
+      g.circle(0, 0, 38);
+      g.fill({ color: 0xffffff, alpha: 0.28 });
+      g.circle(0, 0, 22);
+      g.fill({ color: 0xffffff, alpha: 0.36 });
+    });
+
+    bake('leyline_flame', (g) => {
+      g.circle(0, 0, 44);
+      g.fill({ color: 0x5c1404, alpha: 0.28 });
+      g.stroke({ color: 0xff6b2b, width: 3.6, alpha: 0.95 });
+      g.circle(0, 0, 34);
+      g.stroke({ color: 0xffd166, width: 2.2, alpha: 0.88 });
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const c = Math.cos(a);
+        const s = Math.sin(a);
+        g.moveTo(c * 34, s * 34).lineTo(c * 46, s * 46);
+        g.stroke({ color: 0xffa63d, width: 2.6, cap: 'round' });
+      }
+      // Stylized twin-layer flame emblem core
+      g.moveTo(0, -21).quadraticCurveTo(17, 2, 0, 20).quadraticCurveTo(-17, 2, 0, -21).closePath();
+      g.fill({ color: 0xff5a1f, alpha: 0.92 });
+      g.moveTo(0, -11).quadraticCurveTo(9, 4, 0, 15).quadraticCurveTo(-9, 4, 0, -11).closePath();
+      g.fill({ color: 0xffe875, alpha: 0.98 });
+    });
+
+    bake('leyline_spirit', (g) => {
+      g.circle(0, 0, 44);
+      g.fill({ color: 0x2a0f5c, alpha: 0.28 });
+      g.stroke({ color: 0xc070ff, width: 3.6, alpha: 0.95 });
+      g.circle(0, 0, 33);
+      g.stroke({ color: 0x70e8ff, width: 2.2, alpha: 0.88 });
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        g.moveTo(Math.cos(a) * 14, Math.sin(a) * 14)
+          .quadraticCurveTo(Math.cos(a + 0.45) * 28, Math.sin(a + 0.45) * 28, Math.cos(a + 0.78) * 41, Math.sin(a + 0.78) * 41);
+        g.stroke({ color: 0xdca6ff, width: 2.6, cap: 'round' });
+      }
+      g.circle(0, 0, 12);
+      g.fill({ color: 0x80f0ff, alpha: 0.88 });
+      g.circle(0, 0, 6);
+      g.fill({ color: 0xffffff, alpha: 0.98 });
+    });
+
+    bake('leyline_echo', (g) => {
+      g.circle(0, 0, 44);
+      g.fill({ color: 0x4d3400, alpha: 0.28 });
+      g.stroke({ color: 0xffd54f, width: 3.6, alpha: 0.95 });
+      g.circle(0, 0, 33);
+      g.stroke({ color: 0xfff4a8, width: 2.2, alpha: 0.88 });
+      // Twin-offset 4-point radiant star core (symbolizing double-cast Echo!)
+      for (let k = 0; k < 2; k++) {
+        const rot = k * (Math.PI / 4);
+        const rOut = k === 0 ? 27 : 18;
+        const rIn = k === 0 ? 7.5 : 5;
+        for (let i = 0; i < 8; i++) {
+          const a = rot + (i / 8) * Math.PI * 2;
+          const r = i % 2 === 0 ? rOut : rIn;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (i === 0) g.moveTo(px, py);
+          else g.lineTo(px, py);
+        }
+        g.closePath();
+        g.fill({ color: k === 0 ? 0xffd54f : 0xffffff, alpha: k === 0 ? 0.92 : 0.96 });
+      }
+    });
+
+    bake('leyline_frost', (g) => {
+      g.circle(0, 0, 44);
+      g.fill({ color: 0x07364f, alpha: 0.3 });
+      g.stroke({ color: 0x5eeaff, width: 3.6, alpha: 0.95 });
+      g.circle(0, 0, 34);
+      g.stroke({ color: 0xdcfaff, width: 2.2, alpha: 0.88 });
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const c = Math.cos(a);
+        const s = Math.sin(a);
+        g.moveTo(0, 0).lineTo(c * 30, s * 30);
+        g.stroke({ color: 0xe0fbff, width: 3, cap: 'round' });
+        const bx = c * 18;
+        const by = s * 18;
+        g.moveTo(bx, by).lineTo(bx + Math.cos(a + 0.62) * 9, by + Math.sin(a + 0.62) * 9);
+        g.moveTo(bx, by).lineTo(bx + Math.cos(a - 0.62) * 9, by + Math.sin(a - 0.62) * 9);
+        g.stroke({ color: 0x70ecff, width: 2.4, cap: 'round' });
+      }
+      g.circle(0, 0, 7);
+      g.fill({ color: 0xffffff, alpha: 0.98 });
+    });
   }
 
   private acquireFxSprite(texKey: string, tint = 0xffffff, additive = false, parent?: Container): Sprite {
@@ -1211,6 +1320,7 @@ export class GameEngine {
     this.gridGuide = new Graphics();
     this.redrawGridGuide();
     this.gridLayer.addChild(this.gridGuide);
+    this.gridLayer.addChild(this.leylineLayer);
     this.gridLayer.addChild(this.placementGuideGfx);
     this.gridLayer.addChild(this.hoverGfx);
 
@@ -1402,6 +1512,11 @@ export class GameEngine {
       }
 
       this.hoverCell = worldToCell(pt.x, pt.y);
+      const nextLey = this.hoverCell ? (this.getLeylineAt(this.hoverCell.row, this.hoverCell.col)?.kind ?? null) : null;
+      if (nextLey !== this.hoveredLeyline) {
+        this.hoveredLeyline = nextLey;
+        this.emitHud();
+      }
       this.updateHoverVisual();
 
       // Swipe/drag across sun orbs to collect them effortlessly on mobile
@@ -1431,6 +1546,10 @@ export class GameEngine {
         this.executeSakuraSlash();
       }
       this.hoverCell = null;
+      if (this.hoveredLeyline !== null) {
+        this.hoveredLeyline = null;
+        this.emitHud();
+      }
       this.updateHoverVisual();
     });
 
@@ -1565,6 +1684,9 @@ export class GameEngine {
     this.hitstopCooldown = 0;
 
     this.spawnLanterns();
+    this.spawnLeylines();
+    this.hoveredLeyline = null;
+    this.updateHoverVisual();
     sound.playWaveHorn();
     sound.startBgm();
     const header = this.variant === 'endless' ? `${stageDef.icon} ∞ Vô Tận` : `${stageDef.icon} ${levelDef.title}`;
@@ -1980,6 +2102,7 @@ export class GameEngine {
     }
     this.spawnRing(pos.x, pos.y - 10, 0x80f0ff, 14, 2.2, 0.26);
     this.spawnBurst(pos.x, pos.y - 14, 0xb8f6ff, 6, 120);
+    this.announceLeylinePlacement(newRow, newCol);
   }
 
   private redrawLiveSlash(): void {
@@ -2141,6 +2264,11 @@ export class GameEngine {
     this.particles = [];
     this.floatingTexts = [];
     this.damageNumbers = [];
+    for (const c of this.leylineLayer.removeChildren()) {
+      c.destroy({ children: true });
+    }
+    this.leylines = [];
+    this.hoveredLeyline = null;
     this.placementGuideGfx.clear();
     this.lastGuideSig = '';
     this.hoverGfx.clear();
@@ -2176,6 +2304,116 @@ export class GameEngine {
         triggered: false,
         container,
       });
+    }
+  }
+
+  /**
+   * Spawns 4 randomized 2.5D rotating magic Leyline Rune Tiles on distinct rows each match
+   * (1 Flame, 1 Spirit, 1 Echo, 1 Frost) so every match presents a fresh tactical puzzle!
+   */
+  private spawnLeylines(): void {
+    for (const c of this.leylineLayer.removeChildren()) {
+      c.destroy({ children: true });
+    }
+    this.leylines = [];
+
+    const rows = [0, 1, 2, 3, 4].sort(() => Math.random() - 0.5);
+    const specs: Array<{ kind: LeylineKind; colMin: number; colMax: number }> = [
+      { kind: 'spirit', colMin: 0, colMax: 2 },
+      { kind: 'flame', colMin: 1, colMax: 3 },
+      { kind: 'echo', colMin: 1, colMax: 4 },
+      { kind: 'frost', colMin: 5, colMax: 7 },
+    ];
+
+    specs.forEach((spec, idx) => {
+      const row = rows[idx];
+      const col = spec.colMin + Math.floor(Math.random() * (spec.colMax - spec.colMin + 1));
+      const pos = getCellCenter(row, col);
+      const sc = rowScale(row);
+      const def = LEYLINES[spec.kind];
+
+      // Flatten parent container so rotating child rune sprite renders with true 2.5D foreshortening!
+      const container = new Container();
+      container.position.set(pos.x, pos.y + 2);
+      container.scale.set(sc * 0.98, sc * 0.58);
+
+      const glow = new Sprite(this.vfxTex.leyline_glow);
+      glow.anchor.set(0.5);
+      glow.tint = def.color;
+      glow.blendMode = 'add';
+      glow.alpha = 0.48;
+      container.addChild(glow);
+
+      const rune = new Sprite(this.vfxTex[`leyline_${spec.kind}`]);
+      rune.anchor.set(0.5);
+      rune.alpha = 0.92;
+      rune.rotation = Math.random() * Math.PI * 2;
+      container.addChild(rune);
+
+      this.leylineLayer.addChild(container);
+      this.leylines.push({
+        row,
+        col,
+        kind: spec.kind,
+        container,
+        rune,
+        glow,
+        phase: Math.random() * Math.PI * 2,
+      });
+    });
+  }
+
+  private getLeylineAt(row: number, col: number): LeylineTile | undefined {
+    for (let i = 0; i < this.leylines.length; i++) {
+      const l = this.leylines[i];
+      if (l.row === row && l.col === col) return l;
+    }
+    return undefined;
+  }
+
+  private announceLeylinePlacement(row: number, col: number): void {
+    const ley = this.getLeylineAt(row, col);
+    if (!ley) return;
+    const def = LEYLINES[ley.kind];
+    const pos = getCellCenter(row, col);
+    const label =
+      ley.kind === 'flame'
+        ? '🔥 HỎA MẠCH!'
+        : ley.kind === 'spirit'
+          ? '🌀 TỤ LINH ×1.75!'
+          : ley.kind === 'echo'
+            ? '⭐ SONG ẢNH!'
+            : '❄️ SƯƠNG HÀN!';
+    this.spawnRing(pos.x, pos.y - 8, def.color, 20, 3.0, 0.36);
+    this.spawnBurst(pos.x, pos.y - 16, def.color, 10, 165);
+    this.spawnFloatingText(pos.x, pos.y - 74, label, def.color);
+  }
+
+  private updateLeylines(dt: number): void {
+    for (let i = 0; i < this.leylines.length; i++) {
+      const l = this.leylines[i];
+      l.phase += dt * 2.4;
+      l.rune.rotation += dt * 0.48;
+      l.glow.alpha = 0.36 + Math.sin(l.phase) * 0.16;
+      const gScale = 0.96 + Math.sin(l.phase * 1.15) * 0.06;
+      l.glow.scale.set(gScale);
+
+      // Frontline Frost Leyline chills Yokai crossing over it (-40% speed + Ice aura for Melt/Superconduct!)
+      if (l.kind === 'frost') {
+        const lane = this.enemiesByRow[l.row];
+        for (let j = 0; j < lane.length; j++) {
+          const e = lane[j];
+          if (Math.abs(e.colF - (l.col + 0.5)) < 0.62) {
+            const wasSlowed = e.slowTimer > 0.3;
+            e.slowTimer = Math.max(e.slowTimer, 2.4);
+            e.slowFactor = Math.min(e.slowFactor, 0.6);
+            if (!wasSlowed) {
+              const ep = gridToWorld(e.row + 0.56, e.colF);
+              this.spawnIceShards(ep.x, ep.y - 24, 3);
+            }
+          }
+        }
+      }
     }
   }
 
@@ -2246,17 +2484,32 @@ export class GameEngine {
         for (let c = 0; c < COLS; c++) {
           const existing = occ[r][c];
           if (!existing) {
-            // Open valid slot: crisp luminous jade-green tile + subtle '+' marker
-            drawTile(
-              r,
-              c,
-              canAfford ? 0x6bff91 : 0xffe49c,
-              canAfford ? 0.16 : 0.08,
-              canAfford ? 0xb4ffbe : 0xffe8a6,
-              canAfford ? 0.68 : 0.36,
-              1.9,
-              canAfford,
-            );
+            const ley = this.getLeylineAt(r, c);
+            if (ley) {
+              const lc = LEYLINES[ley.kind].color;
+              drawTile(
+                r,
+                c,
+                lc,
+                canAfford ? 0.28 : 0.14,
+                lc,
+                canAfford ? 0.94 : 0.52,
+                2.6,
+                canAfford,
+              );
+            } else {
+              // Open valid slot: crisp luminous jade-green tile + subtle '+' marker
+              drawTile(
+                r,
+                c,
+                canAfford ? 0x6bff91 : 0xffe49c,
+                canAfford ? 0.16 : 0.08,
+                canAfford ? 0xb4ffbe : 0xffe8a6,
+                canAfford ? 0.68 : 0.36,
+                1.9,
+                canAfford,
+              );
+            }
           } else if (existing.type === def.id && existing.level < MAX_PLANT_LEVEL && !def.isExplosive) {
             // Mergeable Lv.2/Lv.3 target: glowing golden highlight!
             drawTile(r, c, 0xffd54f, canAfford ? 0.3 : 0.14, 0xfff59d, canAfford ? 0.92 : 0.48, 2.6, false);
@@ -2281,7 +2534,13 @@ export class GameEngine {
           } else {
             if (existing && existing.id === src.id) continue;
             if (!existing) {
-              drawTile(r, c, 0x45d2ff, 0.16, 0x9ef0ff, 0.62, 1.8, true);
+              const ley = this.getLeylineAt(r, c);
+              if (ley) {
+                const lc = LEYLINES[ley.kind].color;
+                drawTile(r, c, lc, 0.28, lc, 0.92, 2.6, true);
+              } else {
+                drawTile(r, c, 0x45d2ff, 0.16, 0x9ef0ff, 0.62, 1.8, true);
+              }
             } else if (existing.type === src.type && existing.level < MAX_PLANT_LEVEL) {
               drawTile(r, c, 0xffd54f, 0.32, 0xfff59d, 0.92, 2.6, false);
             } else {
@@ -2574,6 +2833,7 @@ export class GameEngine {
     }
     this.spawnRing(pos.x, pos.y - 2, 0xc8ff9e, 14, 1.8, 0.25);
     this.spawnBurst(pos.x, pos.y - 10, 0x9bf075, 8, 135);
+    this.announceLeylinePlacement(row, col);
     this.updateHoverVisual();
     this.emitHud();
   }
@@ -2816,14 +3076,18 @@ export class GameEngine {
 
   private triggerBambooThrust(plant: PlantEntity): void {
     const def = PLANTS.bamboo;
-    const dmg = Math.round((def.damage ?? 46) * (1 + (plant.level - 1) * 0.55));
-    const range = (def.meleeRange ?? 1.85) + (plant.level - 1) * 0.2;
+    const ley = this.getLeylineAt(plant.row, plant.col);
+    const onFlame = ley?.kind === 'flame';
+    const isEcho = ley?.kind === 'echo' && Math.random() < 0.35;
+    const baseDmg = Math.round((def.damage ?? 46) * (1 + (plant.level - 1) * 0.55) * (onFlame ? 1.2 : 1));
+    const dmg = isEcho ? Math.round(baseDmg * 1.65) : baseDmg;
+    const range = (def.meleeRange ?? 2.25) + (plant.level - 1) * 0.2;
     const sc = rowScale(plant.row);
     const pos = getCellCenter(plant.row, plant.col);
 
-    const slash = this.acquireFxSprite('spear_wave', 0xffffff, true);
+    const slash = this.acquireFxSprite('spear_wave', onFlame ? 0xff9a44 : isEcho ? 0xffe45e : 0xffffff, true);
     slash.position.set(pos.x + 68 * sc, pos.y - 34 * sc);
-    slash.scale.set(sc);
+    slash.scale.set(sc * (isEcho ? 1.22 : 1));
     this.particles.push({
       x: pos.x + 68 * sc,
       y: pos.y - 34 * sc,
@@ -2833,11 +3097,14 @@ export class GameEngine {
       drag: 6,
       life: 0.16,
       maxLife: 0.16,
-      baseScale: sc * 1.1,
+      baseScale: sc * (isEcho ? 1.25 : 1.1),
       expandScale: 0,
       isRing: false,
       sprite: slash,
     });
+    if (isEcho) {
+      this.spawnRing(pos.x + 36 * sc, pos.y - 32 * sc, 0xffd54f, 12, 2.4, 0.2);
+    }
 
     plant.lungeX = 28 * sc;
     plant.recoil = 0.32;
@@ -2845,18 +3112,20 @@ export class GameEngine {
 
     let hitAny = false;
     const laneEnemies = this.enemiesByRow[plant.row];
+    const hitElem: ElementKind = onFlame ? 'fire' : 'pierce';
+    const sparkColor = onFlame ? 0xff9a44 : isEcho ? 0xffe45e : 0xb9ff7a;
     for (let i = 0; i < laneEnemies.length; i++) {
       const e = laneEnemies[i];
       if (e.colF >= plant.col - 0.1 && e.colF <= plant.col + range + 0.45) {
         hitAny = true;
-        this.damageEnemy(e, dmg, 'pierce', def.knockback ?? 0.24);
+        this.damageEnemy(e, dmg, hitElem, def.knockback ?? 0.24);
         const ep = gridToWorld(e.row + 0.4, e.colF);
-        this.spawnHitStar(ep.x - 6, ep.y - 34, 0xb9ff7a, 24);
-        this.spawnImpactSparks(ep.x, ep.y - 34, 0xb9ff7a, 5, 280, 0);
+        this.spawnHitStar(ep.x - 6, ep.y - 34, sparkColor, isEcho ? 30 : 24);
+        this.spawnImpactSparks(ep.x, ep.y - 34, sparkColor, isEcho ? 7 : 5, 280, 0);
       }
     }
     if (hitAny) {
-      this.screenShake = Math.max(this.screenShake, 3.2);
+      this.screenShake = Math.max(this.screenShake, isEcho ? 4.5 : 3.2);
     }
   }
 
@@ -2990,15 +3259,21 @@ export class GameEngine {
       return;
     }
 
-    // Flame Enchant Card: every 4th/3rd/2nd shot becomes a blazing Fire Arrow/Bolt!
+    // Flame Enchant Card OR Flame Leyline Tile (🔥 Ô Hỏa Mạch): infuses shots with blazing Fire!
     plant.shotCount++;
+    const ley = this.getLeylineAt(plant.row, plant.col);
+    const onFlameLeyline = ley?.kind === 'flame';
     const flameLv = this.getBoonLevel('flame_enchant');
     const flameEvery = flameLv === 3 ? 2 : flameLv === 2 ? 3 : flameLv === 1 ? 4 : 0;
-    const isFire = !isIce && flameEvery > 0 && plant.shotCount % flameEvery === 0;
-    if (isFire) {
+    const isCardFire = !isIce && flameEvery > 0 && plant.shotCount % flameEvery === 0;
+    const isFire = !isIce && (isCardFire || onFlameLeyline);
+    if (isCardFire) {
       const fMult = flameLv === 3 ? 1.95 : flameLv === 2 ? 1.65 : 1.4;
       damage = Math.round(damage * fMult);
       this.markBoonProc('flame_enchant');
+    }
+    if (onFlameLeyline) {
+      damage = Math.round(damage * 1.2);
     }
 
     // Pierce Wind Card: Matcha & Wasabi projectiles pierce extra enemies in the same lane!
@@ -3065,6 +3340,12 @@ export class GameEngine {
         this.markBoonProc('twin_volleys');
         this.spawnRing(pos.x + 8, pos.y - yOffset - 8 * sc, 0xffe875, 7, 2.0, 0.15);
         this.spawnProjectile(plant, isSecondBurst, -15 * sc, true);
+      }
+
+      // Echo Leyline Tile (⭐ Ô Song Ảnh): 35% chance for a gleaming golden Echo extra shot!
+      if (ley?.kind === 'echo' && Math.random() < 0.35) {
+        this.spawnRing(pos.x + 8, pos.y - yOffset + 6 * sc, 0xffd54f, 9, 2.2, 0.18);
+        this.spawnProjectile(plant, isSecondBurst, 11 * sc, true);
       }
     }
   }
@@ -4232,6 +4513,7 @@ export class GameEngine {
     }
 
     this.updateWaves(dt);
+    this.updateLeylines(dt);
     this.updatePlants(dt);
     this.updateProjectiles(dt);
     this.updateRicochetBolts(dt);
@@ -4504,16 +4786,18 @@ export class GameEngine {
       }
 
       const laneEnemies = this.enemiesByRow[p.row];
+      const ley = this.getLeylineAt(p.row, p.col);
+      const plantRate = ley?.kind === 'spirit' && (p.type === 'sun' || def.isHealer) ? rateMult * 1.25 : rateMult;
 
       // MOBA Signature Skill Charge Bar & Auto-Cast Trigger!
       if (p.skillMax > 0) {
-        const skillSpeed = rateMult * (this.prepTimer > 0 ? 0.5 : 1);
+        const skillSpeed = rateMult * (ley?.kind === 'spirit' ? 1.75 : 1) * (this.prepTimer > 0 ? 0.5 : 1);
         if (p.skillTimer > 0) {
           p.skillTimer = Math.max(0, p.skillTimer - dt * skillSpeed);
         }
         const chargeRatio = Math.max(0, Math.min(1, 1 - p.skillTimer / p.skillMax));
         p.skillFill.width = 36 * chargeRatio;
-        p.skillFill.tint = chargeRatio >= 0.99 ? 0xffe04d : 0x4de8ff;
+        p.skillFill.tint = chargeRatio >= 0.99 ? 0xffe04d : ley?.kind === 'spirit' ? 0xc08cff : 0x4de8ff;
 
         if (p.skillTimer <= 0 && this.prepTimer <= 0) {
           if (this.tryTriggerPlantSkill(p, laneEnemies)) {
@@ -4524,16 +4808,20 @@ export class GameEngine {
       }
 
       if (p.type === 'sun') {
-        p.timer -= dt * rateMult;
+        p.timer -= dt * plantRate;
         if (p.timer <= 0) {
           p.timer = def.sunInterval ?? 11.5;
           const pos = getCellCenter(p.row, p.col);
           const val = (def.sunValue ?? 25) + (p.level - 1) * 10;
           this.spawnSunOrb(pos.x + 12, pos.y - 46, pos.y + 4, val, true);
+          if (ley?.kind === 'echo' && Math.random() < 0.35) {
+            this.spawnSunOrb(pos.x - 12, pos.y - 50, pos.y + 6, 15, true);
+            this.spawnRing(pos.x, pos.y - 26, 0xffd54f, 12, 2.4, 0.24);
+          }
           p.recoil = 0.3;
         }
       } else if (def.isHealer) {
-        p.timer -= dt * rateMult;
+        p.timer -= dt * plantRate;
         if (p.timer <= 0) {
           p.timer = def.healInterval ?? 3.2;
           this.triggerLotusPulse(p);
@@ -5487,6 +5775,12 @@ export class GameEngine {
           e.walkPhase += dt * 11 * moveFactor;
           e.sprite.rotation = Math.sin(e.walkPhase) * 0.12 - 0.08 + e.hitTilt;
 
+          // Frost Leyline Tile: chills any Yokai biting a defender standing on it!
+          if (this.getLeylineAt(blocker.row, blocker.col)?.kind === 'frost') {
+            e.slowTimer = Math.max(e.slowTimer, 2.5);
+            e.slowFactor = Math.min(e.slowFactor, 0.52);
+          }
+
           // Iron Aegis Lv.2-3 visible golden thorns reflect & shield shockwave when Yokai bite Hiệp Sĩ Hạt Dẻ!
           if (aegisLv >= 2 && blocker.type === 'wall') {
             const reflectDps = aegisLv === 3 ? 75 : 35;
@@ -5911,6 +6205,7 @@ export class GameEngine {
       totalWaves: this.activeWaves.length,
       waveProgress: progress,
       selectedPlant: this.selectedPlant,
+      hoveredLeyline: this.hoveredLeyline,
       shovelSelected: this.shovelSelected,
       moveSelected: this.moveSelected,
       moveCooldown: this.prepTimer > 0 ? 0 : Math.min(1, this.moveCooldown / Math.max(0.1, this.getMoveCooldownDuration())),
