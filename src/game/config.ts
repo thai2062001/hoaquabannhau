@@ -516,9 +516,9 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
   kitsune: {
     id: 'kitsune',
     name: 'Hồ Ly Ảo Ảnh',
-    hp: 255,
-    speed: 0.42,
-    damage: 31,
+    hp: 230,
+    speed: 0.34,
+    damage: 30,
     knockbackResist: 0.36,
     score: 270,
     sunDrop: 20,

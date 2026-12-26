@@ -400,7 +400,7 @@ class SoundEngine {
   }
 
   public playHit(kind: 'normal' | 'ice' | 'armor' | 'mortar' = 'normal'): void {
-    if (!this.canPlay(`hit_${kind}`, kind === 'mortar' ? 70 : 50)) return;
+    if (!this.canPlay(`hit_${kind}`, kind === 'mortar' ? 70 : 45)) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -409,41 +409,114 @@ class SoundEngine {
       const boom = ctx.createOscillator();
       const g = ctx.createGain();
       boom.type = 'sine';
-      boom.frequency.setValueAtTime(140, t);
-      boom.frequency.exponentialRampToValueAtTime(48, t + 0.18);
-      g.gain.setValueAtTime(0.16, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      boom.frequency.setValueAtTime(148, t);
+      boom.frequency.exponentialRampToValueAtTime(44, t + 0.19);
+      g.gain.setValueAtTime(0.18, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.21);
       boom.connect(g).connect(ctx.destination);
       boom.start(t);
-      boom.stop(t + 0.21);
+      boom.stop(t + 0.22);
       return;
     }
 
     if (kind === 'ice') {
-      [1320, 1760].forEach((freq, i) => {
+      [1380, 1920, 2480].forEach((freq, i) => {
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq + Math.random() * 120, t + i * 0.015);
-        g.gain.setValueAtTime(0.04, t + i * 0.015);
-        g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.015 + 0.08);
+        osc.frequency.setValueAtTime(freq + Math.random() * 140, t + i * 0.012);
+        g.gain.setValueAtTime(0.036 / (i * 0.35 + 1), t + i * 0.012);
+        g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.012 + 0.085);
         osc.connect(g).connect(ctx.destination);
-        osc.start(t + i * 0.015);
-        osc.stop(t + i * 0.015 + 0.09);
+        osc.start(t + i * 0.012);
+        osc.stop(t + i * 0.012 + 0.095);
       });
       return;
     }
 
+    if (kind === 'armor') {
+      // Crisp metallic clink + dull thud for armored Samurai Beetle / Tanuki / Boss
+      const clink = ctx.createOscillator();
+      const cg = ctx.createGain();
+      clink.type = 'triangle';
+      clink.frequency.setValueAtTime(1480 + Math.random() * 220, t);
+      clink.frequency.exponentialRampToValueAtTime(860, t + 0.075);
+      cg.gain.setValueAtTime(0.055, t);
+      cg.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+      clink.connect(cg).connect(ctx.destination);
+      clink.start(t);
+      clink.stop(t + 0.09);
+
+      const thud = ctx.createOscillator();
+      const tg = ctx.createGain();
+      thud.type = 'sine';
+      thud.frequency.setValueAtTime(210, t);
+      thud.frequency.exponentialRampToValueAtTime(82, t + 0.065);
+      tg.gain.setValueAtTime(0.075, t);
+      tg.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+      thud.connect(tg).connect(ctx.destination);
+      thud.start(t);
+      thud.stop(t + 0.08);
+      return;
+    }
+
+    // Punchy tactile pop + short impact snap for normal hits
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = kind === 'armor' ? 'triangle' : 'square';
-    osc.frequency.setValueAtTime(kind === 'armor' ? 420 : 165 + Math.random() * 35, t);
-    osc.frequency.exponentialRampToValueAtTime(kind === 'armor' ? 180 : 62, t + 0.065);
-    gain.gain.setValueAtTime(kind === 'armor' ? 0.065 : 0.045, t);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(195 + Math.random() * 40, t);
+    osc.frequency.exponentialRampToValueAtTime(64, t + 0.065);
+    gain.gain.setValueAtTime(0.068, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
     osc.connect(gain).connect(ctx.destination);
     osc.start(t);
     osc.stop(t + 0.08);
+
+    const snap = ctx.createBufferSource();
+    snap.buffer = this.getNoiseBuffer(ctx);
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 1850;
+    f.Q.value = 1.6;
+    const sg = ctx.createGain();
+    sg.gain.setValueAtTime(0.036, t);
+    sg.gain.exponentialRampToValueAtTime(0.001, t + 0.035);
+    snap.connect(f).connect(sg).connect(ctx.destination);
+    snap.start(t);
+    snap.stop(t + 0.04);
+  }
+
+  /** Heavy anime Crit impact: punchy sub-bass thump + crisp metallic slash overtone */
+  public playCritHit(): void {
+    if (!this.canPlay('crit_hit', 65)) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+
+    // Low bass impact thump
+    const sub = ctx.createOscillator();
+    const sg = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(175, t);
+    sub.frequency.exponentialRampToValueAtTime(48, t + 0.13);
+    sg.gain.setValueAtTime(0.16, t);
+    sg.gain.exponentialRampToValueAtTime(0.001, t + 0.145);
+    sub.connect(sg).connect(ctx.destination);
+    sub.start(t);
+    sub.stop(t + 0.155);
+
+    // High crystalline slash zing
+    const zing = ctx.createOscillator();
+    const zg = ctx.createGain();
+    zing.type = 'triangle';
+    zing.frequency.setValueAtTime(1640, t);
+    zing.frequency.exponentialRampToValueAtTime(2480, t + 0.04);
+    zing.frequency.exponentialRampToValueAtTime(1120, t + 0.14);
+    zg.gain.setValueAtTime(0.075, t);
+    zg.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+    zing.connect(zg).connect(ctx.destination);
+    zing.start(t);
+    zing.stop(t + 0.16);
   }
 
   public playSun(): void {

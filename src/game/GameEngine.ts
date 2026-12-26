@@ -1,6 +1,8 @@
 import {
   Application,
   Assets,
+  BitmapFont,
+  BitmapText,
   Container,
   Graphics,
   Sprite,
@@ -146,8 +148,13 @@ interface EnemyEntity {
   colF: number;
   hp: number;
   maxHp: number;
+  trailHp: number;
+  trailDelay: number;
   lastDrawnHp: number;
   hpBarWidth: number;
+  hpBarY: number;
+  hpShake: number;
+  hpTrailCrit: number;
   speed: number;
   damage: number;
   knockbackVel: number;
@@ -168,8 +175,10 @@ interface EnemyEntity {
   hasteTimer: number; // Temporary speed boost from Kitsune foxfire
   container: Container;
   sprite: Sprite;
+  flashSprite: Sprite;
   shadow: Sprite;
   hpBg: Sprite;
+  hpTrail: Sprite;
   hpFill: Sprite;
 }
 
@@ -299,6 +308,19 @@ interface FloatingText {
   sprite: Sprite;
 }
 
+interface DamageNumber {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  gravity: number;
+  life: number;
+  maxLife: number;
+  isCrit: boolean;
+  baseScale: number;
+  text: BitmapText;
+}
+
 interface AtmosphereParticle {
   x: number;
   y: number;
@@ -403,6 +425,9 @@ export class GameEngine {
   private lanterns: LanternEntity[] = [];
   private particles: ParticleEntity[] = [];
   private floatingTexts: FloatingText[] = [];
+  private damageNumbers: DamageNumber[] = [];
+  private dmgNormalPool: BitmapText[] = [];
+  private dmgCritPool: BitmapText[] = [];
   private atmosParticles: AtmosphereParticle[] = [];
 
   private skySunTimer = 3.5;
@@ -620,9 +645,49 @@ export class GameEngine {
       g.destroy();
     };
 
+    // Install GPU BitmapFonts ONCE for zero-overhead per-hit damage numbers at 60 FPS
+    BitmapFont.install({
+      name: 'dmg_normal',
+      style: {
+        fontFamily: 'Baloo 2, sans-serif',
+        fontSize: 18,
+        fontWeight: '800',
+        fill: 0xffffff,
+        stroke: { color: 0x261309, width: 3.5 },
+      },
+      chars: '0123456789+-!★⚡',
+      resolution: 2,
+    });
+    BitmapFont.install({
+      name: 'dmg_crit',
+      style: {
+        fontFamily: 'Baloo 2, sans-serif',
+        fontSize: 26,
+        fontWeight: '900',
+        fill: 0xffe45e,
+        stroke: { color: 0x521208, width: 5 },
+      },
+      chars: '0123456789+-!★⚡',
+      resolution: 2,
+    });
+
     bake('dot', (g) => {
       g.circle(0, 0, 7);
       g.fill({ color: 0xffffff, alpha: 0.95 });
+    });
+
+    bake('dust_puff', (g) => {
+      g.circle(-5, 2, 7.5);
+      g.circle(4, 3, 6.5);
+      g.circle(0, -3, 7);
+      g.fill({ color: 0xffffff, alpha: 0.58 });
+    });
+
+    bake('ice_shard', (g) => {
+      g.moveTo(0, -9).lineTo(5, 0).lineTo(0, 9).lineTo(-5, 0).closePath();
+      g.fill({ color: 0xd8fbff, alpha: 0.95 });
+      g.moveTo(0, -6).lineTo(2.5, 0).lineTo(0, 6).lineTo(-2.5, 0).closePath();
+      g.fill({ color: 0xffffff, alpha: 0.98 });
     });
 
     bake('spark', (g) => {
@@ -1974,6 +2039,9 @@ export class GameEngine {
     for (const ft of this.floatingTexts) {
       this.releaseFxSprite(ft.sprite);
     }
+    for (const dn of this.damageNumbers) {
+      this.releaseDamageText(dn);
+    }
     for (const layer of [this.shadowLayer, this.entityLayer, this.fxNormalLayer, this.fxAddLayer, this.sunLayer]) {
       const children = layer.removeChildren();
       for (const c of children) {
@@ -1998,6 +2066,7 @@ export class GameEngine {
     this.lanterns = [];
     this.particles = [];
     this.floatingTexts = [];
+    this.damageNumbers = [];
     this.hoverGfx.clear();
     if (this.ghostSprite) this.ghostSprite.visible = false;
   }
@@ -2112,27 +2181,29 @@ export class GameEngine {
 
   private getPlantScale(id: PlantId): number {
     const tex = this.textures[id];
-    const targetH =
-      id === 'pea'
-        ? 112
-        : id === 'chili'
-          ? 104
-          : id === 'bamboo'
-            ? 102
-            : id === 'wasabi'
-              ? 100
-              : id === 'mortar'
-                ? 98
-                : id === 'wall' || id === 'ice'
-                  ? 96
-                  : 92;
+    // All 9 Botanical Spirit PNGs are normalized to 256x256 with matching proportions
+    const targetH = id === 'wall' ? 98 : id === 'lotus' ? 94 : 96;
     return targetH / Math.max(1, tex.height);
   }
 
   private getEnemyScale(id: EnemyId): number {
     const tex = this.textures[id];
-    const targetH = id === 'boss' ? 132 : id === 'tanuki' ? 106 : id === 'beetle' ? 102 : id === 'kitsune' ? 96 : 90;
-    return (targetH / Math.max(1, tex.height)) * ENEMIES[id].scale;
+    // Clean RPG visual size tiers across normalized 256x256 Yokai sprites
+    const targetH =
+      id === 'boss'
+        ? 154
+        : id === 'tanuki'
+          ? 116
+          : id === 'beetle'
+            ? 106
+            : id === 'kitsune'
+              ? 100
+              : id === 'ghost'
+                ? 96
+                : id === 'kappa'
+                  ? 92
+                  : 86;
+    return targetH / Math.max(1, tex.height);
   }
 
   private tryPlaceOrMergePlant(id: PlantId, row: number, col: number): void {
@@ -2343,24 +2414,41 @@ export class GameEngine {
     sprite.scale.set(sc * this.getEnemyScale(type));
     container.addChild(sprite);
 
-    // Zero-rebuild GPU Sprite HP Bar
-    const hpBarWidth = type === 'boss' ? 76 : type === 'tanuki' ? 60 : 50;
-    const hpY = (type === 'boss' ? -152 : -114) * sc;
+    // Zero-cost when idle: crisp arcade additive-white impact silhouette flash!
+    const flashSprite = new Sprite(this.textures[type]);
+    flashSprite.anchor.set(0.5, 0.92);
+    flashSprite.scale.set(sc * this.getEnemyScale(type));
+    flashSprite.blendMode = 'add';
+    flashSprite.visible = false;
+    container.addChild(flashSprite);
+
+    // Zero-rebuild GPU Sprite HP Bar with delayed white-drain trail!
+    const hpBarWidth = type === 'boss' ? 82 : type === 'tanuki' ? 64 : 54;
+    const hpY = (type === 'boss' ? -160 : -122) * sc;
     const hpBg = new Sprite(Texture.WHITE);
     hpBg.anchor.set(0.5);
     hpBg.width = hpBarWidth;
-    hpBg.height = 8;
-    hpBg.tint = 0x261515;
-    hpBg.alpha = 0.84;
+    hpBg.height = 10.5;
+    hpBg.tint = 0x221010;
+    hpBg.alpha = 0.9;
     hpBg.position.set(0, hpY);
     hpBg.visible = type === 'boss';
     container.addChild(hpBg);
 
+    const hpTrail = new Sprite(Texture.WHITE);
+    hpTrail.anchor.set(0, 0.5);
+    hpTrail.width = hpBarWidth - 3;
+    hpTrail.height = 6.5;
+    hpTrail.tint = 0xffffff;
+    hpTrail.position.set(-hpBarWidth * 0.5 + 1.5, hpY);
+    hpTrail.visible = false;
+    container.addChild(hpTrail);
+
     const hpFill = new Sprite(Texture.WHITE);
     hpFill.anchor.set(0, 0.5);
     hpFill.width = hpBarWidth - 3;
-    hpFill.height = 5;
-    hpFill.tint = 0xff5252;
+    hpFill.height = 6.5;
+    hpFill.tint = 0xff4949;
     hpFill.position.set(-hpBarWidth * 0.5 + 1.5, hpY);
     hpFill.visible = type === 'boss';
     container.addChild(hpFill);
@@ -2374,8 +2462,13 @@ export class GameEngine {
       colF,
       hp: maxHp,
       maxHp,
+      trailHp: maxHp,
+      trailDelay: 0,
       lastDrawnHp: -1,
       hpBarWidth,
+      hpBarY: hpY,
+      hpShake: 0,
+      hpTrailCrit: 0,
       speed: def.speed,
       damage: def.damage,
       knockbackVel: 0,
@@ -2396,8 +2489,10 @@ export class GameEngine {
       hasteTimer: 0,
       container,
       sprite,
+      flashSprite,
       shadow,
       hpBg,
+      hpTrail,
       hpFill,
     });
   }
@@ -2580,8 +2675,8 @@ export class GameEngine {
       const ally = this.enemies[i];
       if (ally.hp <= 0) continue;
       if (Math.abs(ally.row - kitsune.row) <= 1 && Math.abs(ally.colF - kitsune.colF) <= 2.1) {
-        ally.hasteTimer = Math.max(ally.hasteTimer, 2.8);
-        ally.hp = Math.min(ally.maxHp, ally.hp + 45);
+        ally.hasteTimer = Math.max(ally.hasteTimer, 2.4);
+        ally.hp = Math.min(ally.maxHp, ally.hp + 32);
         buffed++;
       }
     }
@@ -2752,15 +2847,9 @@ export class GameEngine {
     this.spawnImpactSparks(center.x, center.y - 30, 0xffd166, 12, 420);
     this.spawnBurst(center.x, center.y - 30, 0xff542e, 18, 320);
 
-    let textCount = 0;
     for (const enemy of this.enemies) {
       if (Math.abs(enemy.row - plant.row) <= 1 && Math.abs(enemy.colF - (plant.col + 0.5)) <= 1.95) {
         this.damageEnemy(enemy, def.damage ?? 500, 'fire', 0.65);
-        if (textCount < 5) {
-          textCount++;
-          const epos = gridToWorld(enemy.row + 0.4, enemy.colF);
-          this.spawnFloatingText(epos.x, epos.y - 68, `-${def.damage}`, 0xff7043);
-        }
       }
     }
 
@@ -2794,22 +2883,23 @@ export class GameEngine {
 
     const ep = gridToWorld(enemy.row + 0.48, enemy.colF);
 
-    // Crit Boon check (Lv.1: 25%/1.75x, Lv.2: 42%/2.0x, Lv.3: 62%/2.35x + 4% Spirit)
+    // Innate 10% base Crit (1.65x) + Crit Boon stacking (Lv.1: 32%/1.85x, Lv.2: 48%/2.15x, Lv.3: 66%/2.5x + 4% Spirit)
     // ZERO hitstop on regular crits so late-game stays silky 60 FPS!
     const critLv = this.getBoonLevel('crit');
-    const critChance = critLv === 3 ? 0.62 : critLv === 2 ? 0.42 : critLv === 1 ? 0.25 : 0;
-    const isCrit = critChance > 0 && Math.random() < critChance;
+    const critChance = critLv === 3 ? 0.66 : critLv === 2 ? 0.48 : critLv === 1 ? 0.32 : 0.1;
+    const isCrit = Math.random() < critChance;
     if (isCrit) {
-      this.markBoonProc('crit');
-      const critMult = critLv === 3 ? 2.35 : critLv === 2 ? 2.0 : 1.75;
+      if (critLv > 0) this.markBoonProc('crit');
+      const critMult = critLv === 3 ? 2.5 : critLv === 2 ? 2.15 : critLv === 1 ? 1.85 : 1.65;
       dmg = Math.round(dmg * critMult);
       if (critLv === 3) this.gainSpirit(4);
-      this.screenShake = Math.max(this.screenShake, critLv >= 2 ? 4.2 : 3.0);
-      this.spawnCritSlash(ep.x, ep.y - 34, critLv >= 2 ? 1.25 : 1.0);
-      this.spawnHitStar(ep.x, ep.y - 34, 0xffe84d, 30);
-      this.spawnImpactSparks(ep.x, ep.y - 34, 0xffe84d, 4, 280);
-      // Standardized cached label avoids Canvas2D texture cache thrashing!
-      this.spawnFloatingText(ep.x, ep.y - 76, '⚡ CRIT!', 0xffe84d);
+      sound.playCritHit();
+      this.screenShake = Math.max(this.screenShake, critLv >= 2 ? 5.2 : 3.8);
+      this.spawnCritSlash(ep.x, ep.y - 34, critLv >= 2 ? 1.32 : 1.08);
+      this.spawnHitStar(ep.x, ep.y - 34, 0xffffff, 26);
+      this.spawnHitStar(ep.x, ep.y - 34, 0xffe84d, 36);
+      this.spawnRing(ep.x, ep.y - 34, 0xffe45e, 14, 3.6, 0.24);
+      this.spawnImpactSparks(ep.x + 6, ep.y - 34, 0xffe84d, 6, 340, 0);
     }
 
     // ===== ELEMENTAL REACTIONS (Anime Combo System!) =====
@@ -2827,7 +2917,7 @@ export class GameEngine {
       this.spawnRing(ep.x, ep.y - 30, 0xfff3d0, 14, 4.4, 0.28);
       this.spawnRing(ep.x, ep.y - 30, 0xff7b29, 20, 4.2, 0.36);
       this.spawnImpactSparks(ep.x, ep.y - 32, 0xffae42, 8, 320);
-      this.spawnFloatingText(ep.x, ep.y - 96, '🔥 TAN CHẢY!', 0xff914d);
+      this.spawnFloatingText(ep.x, ep.y - 102, '🔥 TAN CHẢY!', 0xff914d);
     } else if (element === 'pierce' && enemy.slowTimer > 0) {
       triggeredReaction = true;
       enemy.slowTimer = 0;
@@ -2838,13 +2928,15 @@ export class GameEngine {
       this.screenShake = Math.max(this.screenShake, 8);
       this.spawnHitStar(ep.x, ep.y - 32, 0x9ef6ff, 38);
       this.spawnFrostSnowflake(ep.x, ep.y - 32, 1.35);
+      this.spawnIceShards(ep.x, ep.y - 32, 5);
       this.spawnRing(ep.x, ep.y - 30, 0x70ecff, 18, 4.0, 0.35);
       this.spawnImpactSparks(ep.x, ep.y - 32, 0x8ef4ff, 8, 340);
-      this.spawnFloatingText(ep.x, ep.y - 96, '❄️ VỠ BĂNG!', 0x7beeff);
+      this.spawnFloatingText(ep.x, ep.y - 102, '❄️ VỠ BĂNG!', 0x7beeff);
       for (const other of this.enemies) {
         if (other !== enemy && Math.abs(other.row - enemy.row) <= 1 && Math.abs(other.colF - enemy.colF) <= 1.4) {
           other.hp -= 45;
-          other.hitFlash = 0.12;
+          other.trailDelay = Math.max(other.trailDelay, 0.2);
+          other.hitFlash = 0.13;
           other.hitSquash = Math.max(other.hitSquash, 0.65);
           other.slowTimer = Math.max(other.slowTimer, 2.2);
           other.slowFactor = 0.5;
@@ -2860,11 +2952,12 @@ export class GameEngine {
       this.spawnRing(ep.x, ep.y - 30, 0xffe4f2, 16, 4.5, 0.28);
       this.spawnRing(ep.x, ep.y - 30, 0xff70b8, 22, 4.4, 0.38);
       this.spawnImpactSparks(ep.x, ep.y - 32, 0xff9ed2, 8, 300);
-      this.spawnFloatingText(ep.x, ep.y - 96, '🌸 BÃO PHẤN HOA!', 0xff85c0);
+      this.spawnFloatingText(ep.x, ep.y - 102, '🌸 BÃO PHẤN HOA!', 0xff85c0);
       for (const other of this.enemies) {
         if (Math.abs(other.row - enemy.row) <= 1 && Math.abs(other.colF - enemy.colF) <= 1.65) {
           other.hp -= 55;
-          other.hitFlash = 0.12;
+          other.trailDelay = Math.max(other.trailDelay, 0.2);
+          other.hitFlash = 0.13;
           other.hitSquash = Math.max(other.hitSquash, 0.7);
           other.knockbackVel = Math.max(other.knockbackVel, 2.6 * (1 - ENEMIES[other.type].knockbackResist));
         }
@@ -2872,12 +2965,26 @@ export class GameEngine {
     }
 
     enemy.hp -= dmg;
-    enemy.hitFlash = isCrit || triggeredReaction ? 0.15 : 0.11;
-    const impactWeight = triggeredReaction || element === 'fire' ? 1.0 : isCrit || element === 'blossom' || element === 'pierce' ? 0.8 : 0.52;
+    const isHeavy = isCrit || triggeredReaction || dmg >= enemy.maxHp * 0.16;
+    enemy.trailDelay = Math.max(enemy.trailDelay, isCrit || triggeredReaction ? 0.32 : 0.16);
+    if (isHeavy) {
+      enemy.hpShake = Math.max(enemy.hpShake, isCrit || triggeredReaction ? 0.26 : 0.15);
+      enemy.hpTrailCrit = Math.max(enemy.hpTrailCrit, isCrit ? 0.44 : 0.24);
+    }
+
+    // Crisp per-hit damage number popping cleanly ABOVE enemy HP bar
+    const numY = ep.y - (def.isBoss ? 146 : 102) - (isCrit ? 10 : 0);
+    this.spawnDamageNumber(ep.x, numY, dmg, element, isCrit, triggeredReaction);
+
+    enemy.hitFlash = isCrit || triggeredReaction ? 0.16 : 0.11;
+    const impactWeight = triggeredReaction || element === 'fire' ? 1.0 : isCrit || element === 'blossom' || element === 'pierce' ? 0.85 : 0.56;
     enemy.hitSquash = Math.max(enemy.hitSquash, impactWeight * (1 - def.knockbackResist * 0.35));
     const effectiveImpulse = knockbackImpulse * (1 - def.knockbackResist);
-    enemy.knockbackVel = Math.max(enemy.knockbackVel, effectiveImpulse * 5.6);
-    enemy.hitTilt = 0.22 * (1 - def.knockbackResist * 0.45);
+    enemy.knockbackVel = Math.max(enemy.knockbackVel, effectiveImpulse * 5.8);
+    enemy.hitTilt = (isCrit ? 0.3 : 0.23) * (1 - def.knockbackResist * 0.42);
+    if (!def.isFlying && effectiveImpulse > 0.08) {
+      this.spawnDustPuff(ep.x - 10, ep.y + 6, isCrit || triggeredReaction ? 3 : 2);
+    }
 
     if (element === 'ice') {
       enemy.slowTimer = Math.max(enemy.slowTimer, PLANTS.ice.slowDuration ?? 3.6);
@@ -3124,6 +3231,141 @@ export class GameEngine {
     sp.position.set(x, y);
     sp.scale.set(1.38);
     this.floatingTexts.push({ x, y, vy: -58, life: 0.72, maxLife: 0.72, sprite: sp });
+  }
+
+  /** Pooled zero-allocation GPU BitmapText damage popup (crisp small normal vs punchy golden Crit!) */
+  private spawnDamageNumber(
+    x: number,
+    y: number,
+    dmg: number,
+    element: ElementKind,
+    isCrit: boolean,
+    isReaction = false,
+  ): void {
+    const rounded = Math.max(1, Math.round(dmg));
+    const maxDmgTexts = this.isMobile ? 16 : 30;
+    if (this.damageNumbers.length >= maxDmgTexts) {
+      const oldest = this.damageNumbers.shift();
+      if (oldest) this.releaseDamageText(oldest);
+    }
+
+    const pool = isCrit ? this.dmgCritPool : this.dmgNormalPool;
+    let bm = pool.pop();
+    if (!bm) {
+      bm = new BitmapText({
+        text: '',
+        style: {
+          fontFamily: isCrit ? 'dmg_crit' : 'dmg_normal',
+          fontSize: isCrit ? 26 : 18,
+        },
+      });
+      bm.anchor.set(0.5);
+    }
+
+    bm.text = isCrit ? `⚡${rounded}!` : `${rounded}`;
+    const tint = isCrit
+      ? 0xffffff // dmg_crit font is already baked golden-orange!
+      : element === 'ice'
+        ? 0x9cf4ff
+        : element === 'fire'
+          ? 0xffa65c
+          : element === 'blossom'
+            ? 0xffa6d8
+            : element === 'wasabi'
+              ? 0xe8ff7a
+              : element === 'pierce'
+                ? 0x94ffbe
+                : 0xffffff;
+    bm.tint = tint;
+    bm.alpha = 1;
+    const baseScale = isCrit ? 1.08 : isReaction ? 1.04 : 0.84;
+    bm.scale.set(isCrit ? baseScale * 1.78 : baseScale * 1.26);
+    const sx = x + (Math.random() - 0.5) * 18;
+    const sy = y + (Math.random() - 0.5) * 8;
+    bm.position.set(sx, sy);
+    this.fxNormalLayer.addChild(bm);
+
+    this.damageNumbers.push({
+      x: sx,
+      y: sy,
+      vx: (Math.random() - 0.5) * (isCrit ? 52 : 68) + 12,
+      vy: isCrit ? -136 : isReaction ? -120 : -104,
+      gravity: isCrit ? 185 : 235,
+      life: isCrit ? 0.88 : isReaction ? 0.72 : 0.54,
+      maxLife: isCrit ? 0.88 : isReaction ? 0.72 : 0.54,
+      isCrit,
+      baseScale,
+      text: bm,
+    });
+  }
+
+  private releaseDamageText(dn: DamageNumber): void {
+    dn.text.parent?.removeChild(dn.text);
+    const pool = dn.isCrit ? this.dmgCritPool : this.dmgNormalPool;
+    if (pool.length < 40) {
+      pool.push(dn.text);
+    } else {
+      dn.text.destroy();
+    }
+  }
+
+  private spawnDustPuff(x: number, y: number, count = 2): void {
+    const budget = this.getParticleCap() - this.particles.length;
+    if (budget <= 0) return;
+    const actual = Math.min(budget, this.isMobile ? Math.max(1, Math.ceil(count * 0.6)) : count);
+    for (let i = 0; i < actual; i++) {
+      const sp = this.acquireFxSprite('dust_puff', 0xe8ddc6, false);
+      const px = x + (Math.random() - 0.5) * 14;
+      const py = y + (Math.random() - 0.5) * 6;
+      const sc = 0.55 + Math.random() * 0.45;
+      sp.position.set(px, py);
+      sp.scale.set(sc);
+      sp.rotation = Math.random() * Math.PI * 2;
+      this.particles.push({
+        x: px,
+        y: py,
+        vx: 38 + Math.random() * 55,
+        vy: -22 - Math.random() * 26,
+        gravity: -18,
+        drag: 4.5,
+        rotSpeed: (Math.random() - 0.5) * 3,
+        life: 0.32 + Math.random() * 0.14,
+        maxLife: 0.46,
+        baseScale: sc,
+        expandScale: 0.85,
+        isRing: true,
+        sprite: sp,
+      });
+    }
+  }
+
+  private spawnIceShards(x: number, y: number, count = 3): void {
+    const budget = this.getParticleCap() - this.particles.length;
+    if (budget <= 0) return;
+    const actual = Math.min(budget, this.isMobile ? Math.max(1, Math.ceil(count * 0.6)) : count);
+    for (let i = 0; i < actual; i++) {
+      const a = (Math.random() - 0.5) * 1.4;
+      const spd = 120 + Math.random() * 140;
+      const sc = 0.65 + Math.random() * 0.45;
+      const sp = this.acquireFxSprite('ice_shard', 0xb8f7ff, true);
+      sp.position.set(x, y);
+      sp.scale.set(sc);
+      sp.rotation = Math.random() * Math.PI * 2;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 65,
+        gravity: 420,
+        rotSpeed: (Math.random() - 0.5) * 14,
+        life: 0.28 + Math.random() * 0.14,
+        maxLife: 0.42,
+        baseScale: sc,
+        expandScale: 0,
+        isRing: false,
+        sprite: sp,
+      });
+    }
   }
 
   /** True curved flying anime Ricochet arrow/shard/bolt (replaces ugly straight beam!) */
@@ -4573,11 +4815,25 @@ export class GameEngine {
           const edef = ENEMIES[e.type];
           sound.playHit(pr.isIce ? 'ice' : edef.isArmored ? 'armor' : 'normal');
           const hitCol = pr.isFire ? 0xff8c2b : pr.isIce ? 0x7ae8ff : pr.kind === 'wasabi' ? 0xc2ff4d : 0x7eff63;
-          this.spawnHitStar(pr.sprite.x + 4, pr.sprite.y, hitCol, pr.isFire ? 28 : pr.kind === 'wasabi' ? 24 : 20);
-          this.spawnRing(pr.sprite.x + 4, pr.sprite.y, hitCol, 7, 2.4, 0.17);
-          this.spawnImpactSparks(pr.sprite.x + 4, pr.sprite.y, hitCol, 4, 240, 0);
+          const hitX = pr.sprite.x + 6;
+          const hitY = pr.sprite.y;
+          // Crisp white impact core + colored shock ring right at the contact point
+          this.spawnHitStar(hitX, hitY, 0xffffff, pr.isFire ? 26 : 19);
+          this.spawnHitStar(hitX, hitY, hitCol, pr.isFire ? 34 : pr.kind === 'wasabi' ? 28 : 23);
+          this.spawnRing(hitX, hitY, hitCol, 8, 2.7, 0.18);
+          // Tight forward-cone directional sparks following projectile momentum!
+          this.spawnImpactSparks(hitX + 4, hitY, hitCol, pr.isFire ? 6 : 5, 310, 0);
+          if (pr.isIce) {
+            this.spawnIceShards(hitX, hitY, 3);
+          } else if (pr.isFire) {
+            this.spawnBurst(hitX, hitY, 0xff9238, 4, 175);
+          } else if (pr.kind === 'wasabi') {
+            this.spawnImpactSparks(hitX, hitY, 0xfff26b, 3, 280, 0);
+          }
           if (edef.isArmored) {
-            this.spawnImpactSparks(pr.sprite.x, pr.sprite.y, 0xfff3a0, 2, 220, Math.PI);
+            // Deflected metallic sparks spraying backward off samurai armor!
+            this.spawnHitStar(hitX - 4, hitY, 0xfff6b8, 18);
+            this.spawnImpactSparks(hitX - 4, hitY, 0xfff3a0, 4, 260, Math.PI * 0.88);
           }
 
           // Flame Enchant Lv.2-3 blazing fire splash burst!
@@ -4791,7 +5047,7 @@ export class GameEngine {
       if (def.isSupport && e.freezeTimer <= 0 && e.colF < COLS - 0.4) {
         e.supportTimer -= dt;
         if (e.supportTimer <= 0) {
-          e.supportTimer = 6.2;
+          e.supportTimer = 7.5;
           this.triggerKitsunePulse(e);
         }
       }
@@ -4806,12 +5062,12 @@ export class GameEngine {
       e.hitSquash *= Math.exp(-15 * dt);
       if (e.hitSquash < 0.005) e.hitSquash = 0;
 
-      const moveFactor = e.freezeTimer > 0 ? 0 : e.slowFactor * (e.hasteTimer > 0 ? 1.35 : 1);
+      const moveFactor = e.freezeTimer > 0 ? 0 : e.slowFactor * (e.hasteTimer > 0 ? 1.22 : 1);
 
       let blocker: PlantEntity | undefined;
       for (let pIdx = 0; pIdx < this.plants.length; pIdx++) {
         const p = this.plants[pIdx];
-        if (p.row === e.row && e.colF - (p.col + 0.55) < 0.42 && e.colF > p.col - 0.15) {
+        if (p.row === e.row && e.colF - (p.col + 0.55) < 0.56 && e.colF > p.col + 0.1) {
           blocker = p;
           break;
         }
@@ -4853,41 +5109,76 @@ export class GameEngine {
       e.container.position.set(pos.x, pos.y + 8 + floatY);
       e.shadow.position.set(0, -floatY);
       e.container.zIndex = pos.y + 8;
-      const sx = baseScale * (1 - e.hitSquash * 0.28);
-      const sy = baseScale * (1 + e.hitSquash * 0.24);
+      const sx = baseScale * (1 - e.hitSquash * 0.3);
+      const sy = baseScale * (1 + e.hitSquash * 0.26);
       e.sprite.scale.set(sx, sy);
+      e.sprite.alpha = 1;
 
       if (e.hitFlash > 0) {
-        e.hitFlash -= dt;
-        e.sprite.tint = 0xfff5d6;
-        e.sprite.alpha = 0.78;
+        e.hitFlash = Math.max(0, e.hitFlash - dt);
+        e.flashSprite.visible = e.hitFlash > 0;
+        e.flashSprite.scale.set(sx, sy);
+        e.flashSprite.rotation = e.sprite.rotation;
+        e.flashSprite.alpha = Math.min(0.92, e.hitFlash * 6.2);
+        e.flashSprite.tint = e.hpTrailCrit > 0 ? 0xfff2a8 : 0xffffff;
       } else {
-        e.sprite.alpha = 1;
-        e.sprite.tint =
-          e.freezeTimer > 0
-            ? 0x54d8ff
-            : e.slowTimer > 0
-              ? 0x8ae8ff
-              : e.burnTimer > 0
-                ? 0xffb380
-                : e.blossomTimer > 0
-                  ? 0xffb3dc
-                  : e.hasteTimer > 0
-                    ? 0xc8f4ff
-                    : 0xffffff;
+        e.flashSprite.visible = false;
       }
 
-      // Zero-rebuild GPU Sprite HP Bar update!
-      const roundedHp = Math.round(e.hp) + (e.slowTimer > 0 ? 100000 : 0);
-      if (roundedHp !== e.lastDrawnHp) {
-        e.lastDrawnHp = roundedHp;
-        const showBar = e.hp < e.maxHp || e.type === 'boss';
+      e.sprite.tint =
+        e.freezeTimer > 0
+          ? 0x54d8ff
+          : e.slowTimer > 0
+            ? 0x8ae8ff
+            : e.burnTimer > 0
+              ? 0xffb380
+              : e.blossomTimer > 0
+                ? 0xffb3dc
+                : e.hasteTimer > 0
+                  ? 0xc8f4ff
+                  : 0xffffff;
+
+      // Delayed White-Drain HP Bar + Crit Shake (fighting-game impact feel at 0 Graphics rebuild cost!)
+      const clampedHp = Math.max(0, e.hp);
+      if (e.trailHp < clampedHp) {
+        e.trailHp = clampedHp;
+      } else if (e.trailHp > clampedHp) {
+        if (e.trailDelay > 0) {
+          e.trailDelay = Math.max(0, e.trailDelay - dt);
+        } else {
+          const drainRate = Math.max(e.maxHp * 0.55, (e.trailHp - clampedHp) * 5.6);
+          e.trailHp = Math.max(clampedHp, e.trailHp - drainRate * dt);
+        }
+      }
+      if (e.hpShake > 0) e.hpShake = Math.max(0, e.hpShake - dt);
+      if (e.hpTrailCrit > 0) e.hpTrailCrit = Math.max(0, e.hpTrailCrit - dt);
+
+      const showBar = clampedHp < e.maxHp || e.trailHp > clampedHp + 0.5 || e.type === 'boss';
+      const barState =
+        Math.round(clampedHp) * 10000 +
+        Math.round(e.trailHp) +
+        (e.slowTimer > 0 ? 1 : 0) +
+        (e.hpTrailCrit > 0 ? 2 : 0);
+      if (barState !== e.lastDrawnHp || e.hpShake > 0) {
+        e.lastDrawnHp = barState;
         e.hpBg.visible = showBar;
+        e.hpTrail.visible = showBar && e.trailHp > clampedHp + 0.5;
         e.hpFill.visible = showBar;
         if (showBar) {
-          const ratio = Math.max(0, e.hp / e.maxHp);
-          e.hpFill.width = (e.hpBarWidth - 3) * ratio;
-          e.hpFill.tint = e.slowTimer > 0 ? 0x52d6ff : 0xff5252;
+          const innerW = e.hpBarWidth - 3;
+          const hpRatio = Math.max(0, clampedHp / e.maxHp);
+          const trailRatio = Math.max(hpRatio, Math.min(1, e.trailHp / e.maxHp));
+          e.hpFill.width = innerW * hpRatio;
+          e.hpFill.tint = e.slowTimer > 0 ? 0x52d6ff : 0xff4949;
+          e.hpTrail.width = innerW * trailRatio;
+          e.hpTrail.tint = e.hpTrailCrit > 0 ? 0xfff1a6 : 0xffffff;
+
+          const shakeMag = e.hpShake > 0 ? (e.hpShake / 0.24) * 4.5 : 0;
+          const ox = shakeMag > 0 ? (Math.random() - 0.5) * 2 * shakeMag : 0;
+          const oy = shakeMag > 0 ? (Math.random() - 0.5) * 1.4 * shakeMag : 0;
+          e.hpBg.position.set(ox, e.hpBarY + oy);
+          e.hpTrail.position.set(-e.hpBarWidth * 0.5 + 1.5 + ox, e.hpBarY + oy);
+          e.hpFill.position.set(-e.hpBarWidth * 0.5 + 1.5 + ox, e.hpBarY + oy);
         }
       }
 
@@ -5110,6 +5401,34 @@ export class GameEngine {
       const pop = elapsed < 0.14 ? 1.38 - (elapsed / 0.14) * 0.38 : 1.0;
       ft.sprite.scale.set(pop);
       ft.sprite.alpha = Math.min(1, (ft.life / ft.maxLife) * 1.45);
+    }
+
+    for (let i = this.damageNumbers.length - 1; i >= 0; i--) {
+      const dn = this.damageNumbers[i];
+      dn.life -= dt;
+      if (dn.life <= 0) {
+        this.releaseDamageText(dn);
+        this.damageNumbers.splice(i, 1);
+        continue;
+      }
+      dn.vy += dn.gravity * dt;
+      dn.x += dn.vx * dt;
+      dn.y += dn.vy * dt;
+      dn.text.position.set(dn.x, dn.y);
+      const elapsed = dn.maxLife - dn.life;
+      let sc = dn.baseScale;
+      if (dn.isCrit) {
+        if (elapsed < 0.08) {
+          sc = dn.baseScale * (1.78 - (elapsed / 0.08) * 0.58);
+        } else if (elapsed < 0.18) {
+          sc = dn.baseScale * (1.2 - ((elapsed - 0.08) / 0.1) * 0.2);
+        }
+      } else if (elapsed < 0.09) {
+        sc = dn.baseScale * (1.28 - (elapsed / 0.09) * 0.28);
+      }
+      dn.text.scale.set(sc);
+      const ratio = dn.life / dn.maxLife;
+      dn.text.alpha = ratio < 0.35 ? ratio / 0.35 : 1;
     }
   }
 
