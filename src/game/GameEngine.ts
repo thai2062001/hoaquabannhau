@@ -164,6 +164,8 @@ interface EnemyEntity {
   attacking: boolean;
   walkPhase: number;
   slamTimer: number; // Boss ground slam cooldown
+  supportTimer: number; // Support Yokai (Kitsune Mage) aura pulse cooldown
+  hasteTimer: number; // Temporary speed boost from Kitsune foxfire
   container: Container;
   sprite: Sprite;
   shadow: Sprite;
@@ -595,6 +597,7 @@ export class GameEngine {
       slime: ENEMIES.slime.sprite,
       kappa: ENEMIES.kappa.sprite,
       beetle: ENEMIES.beetle.sprite,
+      kitsune: ENEMIES.kitsune.sprite,
       ghost: ENEMIES.ghost.sprite,
       tanuki: ENEMIES.tanuki.sprite,
       boss: ENEMIES.boss.sprite,
@@ -2128,7 +2131,7 @@ export class GameEngine {
 
   private getEnemyScale(id: EnemyId): number {
     const tex = this.textures[id];
-    const targetH = id === 'boss' ? 132 : id === 'tanuki' ? 106 : id === 'beetle' ? 102 : 90;
+    const targetH = id === 'boss' ? 132 : id === 'tanuki' ? 106 : id === 'beetle' ? 102 : id === 'kitsune' ? 96 : 90;
     return (targetH / Math.max(1, tex.height)) * ENEMIES[id].scale;
   }
 
@@ -2389,6 +2392,8 @@ export class GameEngine {
       attacking: false,
       walkPhase: Math.random() * Math.PI * 2,
       slamTimer: def.isBoss ? 7.5 : 0,
+      supportTimer: def.isSupport ? 4.2 : 0,
+      hasteTimer: 0,
       container,
       sprite,
       shadow,
@@ -2562,6 +2567,26 @@ export class GameEngine {
     const lanes = [boss.row - 1, boss.row + 1].filter((r) => r >= 0 && r < ROWS);
     for (const r of lanes) {
       this.spawnEnemy('slime', r, 0.85);
+    }
+  }
+
+  private triggerKitsunePulse(kitsune: EnemyEntity): void {
+    const pos = gridToWorld(kitsune.row + 0.56, kitsune.colF);
+    this.spawnRing(pos.x, pos.y - 34, 0x66e8ff, 18, 4.2, 0.36);
+    this.spawnRing(pos.x, pos.y - 34, 0xc77dff, 14, 3.3, 0.3);
+    this.spawnImpactSparks(pos.x, pos.y - 36, 0x88f3ff, 6, 180, 0);
+    let buffed = 0;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const ally = this.enemies[i];
+      if (ally.hp <= 0) continue;
+      if (Math.abs(ally.row - kitsune.row) <= 1 && Math.abs(ally.colF - kitsune.colF) <= 2.1) {
+        ally.hasteTimer = Math.max(ally.hasteTimer, 2.8);
+        ally.hp = Math.min(ally.maxHp, ally.hp + 45);
+        buffed++;
+      }
+    }
+    if (buffed > 0) {
+      this.spawnFloatingText(pos.x, pos.y - 84, `🦊 HỒ HỎA ×${buffed}`, 0x88f3ff);
     }
   }
 
@@ -4691,7 +4716,17 @@ export class GameEngine {
 
         sound.playKill();
         const burstColor =
-          e.type === 'slime' ? 0xb388ff : e.type === 'kappa' ? 0x66e07a : e.type === 'ghost' ? 0xe091ff : e.type === 'boss' ? 0xff7043 : 0xb0bec5;
+          e.type === 'slime'
+            ? 0xb388ff
+            : e.type === 'kappa'
+              ? 0x66e07a
+              : e.type === 'kitsune'
+                ? 0x66e8ff
+                : e.type === 'ghost'
+                  ? 0xe091ff
+                  : e.type === 'boss'
+                    ? 0xff7043
+                    : 0xb0bec5;
         this.spawnHitStar(pos.x, pos.y - 34, 0xffffff, def.isBoss ? 58 : 32);
         this.spawnRing(pos.x, pos.y - 34, 0xffffff, 10, def.isBoss ? 5.2 : 3.0, 0.22);
         this.spawnRing(pos.x, pos.y - 34, burstColor, 16, def.isBoss ? 5.8 : 3.2, 0.34);
@@ -4719,6 +4754,7 @@ export class GameEngine {
       }
       if (e.freezeTimer > 0) e.freezeTimer -= dt;
       if (e.blossomTimer > 0) e.blossomTimer -= dt;
+      if (e.hasteTimer > 0) e.hasteTimer -= dt;
       if (e.burnTimer > 0) {
         e.burnTimer -= dt;
         e.burnFxTimer -= dt;
@@ -4752,6 +4788,14 @@ export class GameEngine {
         }
       }
 
+      if (def.isSupport && e.freezeTimer <= 0 && e.colF < COLS - 0.4) {
+        e.supportTimer -= dt;
+        if (e.supportTimer <= 0) {
+          e.supportTimer = 6.2;
+          this.triggerKitsunePulse(e);
+        }
+      }
+
       if (e.knockbackVel > 0.01) {
         e.colF += e.knockbackVel * dt;
         e.knockbackVel *= Math.exp(-9.5 * dt);
@@ -4762,7 +4806,7 @@ export class GameEngine {
       e.hitSquash *= Math.exp(-15 * dt);
       if (e.hitSquash < 0.005) e.hitSquash = 0;
 
-      const moveFactor = e.freezeTimer > 0 ? 0 : e.slowFactor;
+      const moveFactor = e.freezeTimer > 0 ? 0 : e.slowFactor * (e.hasteTimer > 0 ? 1.35 : 1);
 
       let blocker: PlantEntity | undefined;
       for (let pIdx = 0; pIdx < this.plants.length; pIdx++) {
@@ -4828,7 +4872,9 @@ export class GameEngine {
                 ? 0xffb380
                 : e.blossomTimer > 0
                   ? 0xffb3dc
-                  : 0xffffff;
+                  : e.hasteTimer > 0
+                    ? 0xc8f4ff
+                    : 0xffffff;
       }
 
       // Zero-rebuild GPU Sprite HP Bar update!

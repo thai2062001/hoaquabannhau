@@ -1,5 +1,5 @@
 export type PlantId = 'sun' | 'pea' | 'ice' | 'wasabi' | 'mortar' | 'bamboo' | 'lotus' | 'wall' | 'chili';
-export type EnemyId = 'slime' | 'kappa' | 'beetle' | 'ghost' | 'tanuki' | 'boss';
+export type EnemyId = 'slime' | 'kappa' | 'beetle' | 'kitsune' | 'ghost' | 'tanuki' | 'boss';
 export type StageId = 'spring' | 'autumn' | 'night' | 'winter';
 export type PlayVariant = 'campaign' | 'endless';
 export type BoonId =
@@ -118,6 +118,7 @@ export interface EnemyDef {
   scale: number;
   isFlying?: boolean;
   isArmored?: boolean;
+  isSupport?: boolean;
   isBoss?: boolean;
 }
 
